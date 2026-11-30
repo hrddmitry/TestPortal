@@ -38,7 +38,7 @@ def health(db: DbSession) -> dict[str, str]:
     return {"status": "ok", "database": "ok"}
 
 
-# These modules provide the portal's identity and authorization foundation.
+# Эти модули обеспечивают идентификацию и управление доступом портала.
 for module_path in (
     "backend.modules.auth.router",
     "backend.modules.roles.router",
@@ -46,8 +46,8 @@ for module_path in (
 ):
     app.include_router(importlib.import_module(module_path).router)
 
-# Business modules can be disabled independently. A broken optional module is
-# reported in logs and does not prevent the rest of the portal from starting.
+# Бизнес-модули отключаются независимо. Ошибка необязательного модуля
+# записывается в журнал и не мешает запуску остальной части портала.
 OPTIONAL_MODULES = (
     ("groups", settings.enable_groups_module, "backend.modules.groups.router"),
     ("access", settings.enable_access_module, "backend.modules.access.router"),
