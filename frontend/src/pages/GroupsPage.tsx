@@ -35,10 +35,19 @@ export default function GroupsPage() {
   }
 
   useEffect(() => {
-    run(async () => {
-      await loadGroups();
-      setUsers(await apiRequest<User[]>("/api/users"));
-    });
+    const controller = new AbortController();
+    const { signal } = controller;
+    apiRequest<Group[]>("/api/groups", { signal })
+      .then(async (list) => {
+        if (signal.aborted) return;
+        setGroups(list);
+        const users = await apiRequest<User[]>("/api/users", { signal });
+        if (!signal.aborted) setUsers(users);
+      })
+      .catch((e: unknown) => {
+        if (!signal.aborted) setError(e instanceof Error ? e.message : "Ошибка запроса");
+      });
+    return () => controller.abort();
   }, []);
 
   const candidates = users.filter(

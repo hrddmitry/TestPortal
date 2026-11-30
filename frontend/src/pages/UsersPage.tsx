@@ -36,7 +36,16 @@ export default function UsersPage() {
   }
 
   useEffect(() => {
-    run(loadUsers);
+    const controller = new AbortController();
+    const { signal } = controller;
+    apiRequest<User[]>("/api/users", { signal })
+      .then((list) => {
+        if (!signal.aborted) setUsers(list);
+      })
+      .catch((e: unknown) => {
+        if (!signal.aborted) setError(e instanceof Error ? e.message : "Ошибка запроса");
+      });
+    return () => controller.abort();
   }, []);
 
   const set = (field: keyof typeof EMPTY) => (e: { target: { value: string } }) =>

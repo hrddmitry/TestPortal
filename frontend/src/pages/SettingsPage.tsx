@@ -56,10 +56,19 @@ export default function SettingsPage({
   );
 }
 
+async function fetchRoleSettings(signal?: AbortSignal) {
+  const [roles, permissions, users] = await Promise.all([
+    apiRequest<Role[]>("/api/roles", { signal }),
+    apiRequest<Permission[]>("/api/permissions", { signal }),
+    apiRequest<User[]>("/api/users", { signal }),
+  ]);
+  return { roles, permissions, users };
+}
+
 function RoleSettings({ tab }: { tab: RoleTab }) {
-  const [roles, setRoles] = useState<Role[]>([]);
-  const [permissions, setPermissions] = useState<Permission[]>([]);
-  const [users, setUsers] = useState<User[]>([]);
+  const [{ roles, permissions, users }, setRoleSettings] = useState<
+    Awaited<ReturnType<typeof fetchRoleSettings>>
+  >({ roles: [], permissions: [], users: [] });
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
 
@@ -84,19 +93,17 @@ function RoleSettings({ tab }: { tab: RoleTab }) {
     }
   }
 
-  async function loadAll() {
-    const [r, p, u] = await Promise.all([
-      apiRequest<Role[]>("/api/roles"),
-      apiRequest<Permission[]>("/api/permissions"),
-      apiRequest<User[]>("/api/users"),
-    ]);
-    setRoles(r);
-    setPermissions(p);
-    setUsers(u);
-  }
-
   useEffect(() => {
-    run(loadAll);
+    const controller = new AbortController();
+    const { signal } = controller;
+    fetchRoleSettings(signal)
+      .then((data) => {
+        if (!signal.aborted) setRoleSettings(data);
+      })
+      .catch((e: unknown) => {
+        if (!signal.aborted) setError(e instanceof Error ? e.message : "Ошибка запроса");
+      });
+    return () => controller.abort();
   }, []);
 
   const createRole = () =>
@@ -107,7 +114,7 @@ function RoleSettings({ tab }: { tab: RoleTab }) {
       });
       setRoleName("");
       setRoleDesc("");
-      await loadAll();
+      setRoleSettings(await fetchRoleSettings());
     }, "Роль создана");
 
   const createPermission = () =>
@@ -119,7 +126,7 @@ function RoleSettings({ tab }: { tab: RoleTab }) {
       setPermCode("");
       setPermName("");
       setPermDesc("");
-      await loadAll();
+      setRoleSettings(await fetchRoleSettings());
     }, "Право создано");
 
   const assignPermission = () =>
