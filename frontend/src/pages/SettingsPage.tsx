@@ -1,14 +1,62 @@
 import { useEffect, useState } from "react";
 import { apiRequest } from "../api";
 import type { Permission, Role, User } from "../types";
+import AccessDirectory, { type Directory } from "../modules/access/AccessDirectory";
 
-type Tab = "roles" | "permissions" | "assign";
+type RoleTab = "roles" | "permissions" | "assign";
+type Tab = RoleTab | Directory;
+
+const roleTabs: { key: RoleTab; label: string }[] = [
+  { key: "roles", label: "Роли" },
+  { key: "permissions", label: "Права" },
+  { key: "assign", label: "Назначения" },
+];
+const accessTabs: { key: Directory; label: string }[] = [
+  { key: "departments", label: "Отделы" },
+  { key: "positions", label: "Должности" },
+];
 
 const userName = (u: User) =>
   [u.last_name, u.first_name].filter(Boolean).join(" ") || u.email;
 
-export default function SettingsPage() {
-  const [tab, setTab] = useState<Tab>("roles");
+export default function SettingsPage({
+  canManageRoles,
+  canManageAccess,
+}: {
+  canManageRoles: boolean;
+  canManageAccess: boolean;
+}) {
+  const [selected, setSelected] = useState<Tab>(canManageRoles ? "roles" : "departments");
+  const tabs = [
+    ...(canManageRoles ? roleTabs : []),
+    ...(canManageAccess ? accessTabs : []),
+  ];
+  const tab = tabs.find(({ key }) => key === selected)?.key ?? tabs[0]?.key;
+
+  if (!tab) return null;
+
+  return (
+    <div className="card">
+      <nav className="tabs settings-tabs" aria-label="Разделы настроек">
+        {tabs.map(({ key, label }) => (
+          <button
+            key={key}
+            className={`tab${tab === key ? " active" : ""}`}
+            aria-current={tab === key ? "true" : undefined}
+            onClick={() => setSelected(key)}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+      {tab === "departments" || tab === "positions"
+        ? <AccessDirectory key={tab} directory={tab} />
+        : <RoleSettings tab={tab} />}
+    </div>
+  );
+}
+
+function RoleSettings({ tab }: { tab: RoleTab }) {
   const [roles, setRoles] = useState<Role[]>([]);
   const [permissions, setPermissions] = useState<Permission[]>([]);
   const [users, setUsers] = useState<User[]>([]);
@@ -84,20 +132,8 @@ export default function SettingsPage() {
       await apiRequest(`/api/users/${userId}/roles/${userRoleId}`, { method: "POST" });
     }, "Роль назначена пользователю");
 
-  const tabButton = (key: Tab, label: string) => (
-    <button className={`tab${tab === key ? " active" : ""}`} onClick={() => setTab(key)}>
-      {label}
-    </button>
-  );
-
   return (
-    <div className="card">
-      <h2>Настройки</h2>
-      <div className="tabs">
-        {tabButton("roles", "Роли")}
-        {tabButton("permissions", "Права")}
-        {tabButton("assign", "Назначения")}
-      </div>
+    <>
       {error && <p className="error">{error}</p>}
       {info && <p className="muted">{info}</p>}
 
@@ -186,6 +222,6 @@ export default function SettingsPage() {
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 }

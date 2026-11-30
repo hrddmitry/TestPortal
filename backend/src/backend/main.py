@@ -73,3 +73,11 @@ for module_name, enabled, module_path in OPTIONAL_MODULES:
     app.include_router(module_router)
     app.state.optional_modules[module_name] = "enabled"
 
+
+@app.get("/api/modules")
+def available_modules() -> dict[str, bool]:
+    return {
+        name: state == "enabled"
+        for name, state in app.state.optional_modules.items()
+    }
+

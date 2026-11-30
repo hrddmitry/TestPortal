@@ -23,9 +23,18 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [restoring, setRestoring] = useState(() => getAccessToken() !== null);
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [page, setPageState] = useState(
+  const [modules, setModules] = useState<{ groups?: boolean; access?: boolean }>({});
+  const [selectedPage, setPageState] = useState(
     () => sessionStorage.getItem(PAGE_KEY) ?? "groups",
   );
+
+  useEffect(() => {
+    const controller = new AbortController();
+    apiRequest<{ groups?: boolean; access?: boolean }>("/api/modules", {
+      signal: controller.signal,
+    }).then(setModules).catch(() => {});
+    return () => controller.abort();
+  }, []);
 
   function setPage(next: string) {
     sessionStorage.setItem(PAGE_KEY, next);
@@ -108,9 +117,19 @@ export default function App() {
   }
 
   const isAdmin = profile.permissions.includes("roles.manage");
+  const canManageAccess = modules.access === true && profile.permissions.includes("access.manage");
+  const canOpenSettings = isAdmin || canManageAccess;
+  const menu = MENU.map((section) => ({
+    ...section,
+    items: section.items.filter((item) => item.key !== "groups" || modules.groups),
+  }));
+  const page = (selectedPage === "groups" && !modules.groups)
+    || (selectedPage === "settings" && !canOpenSettings)
+    ? "profile"
+    : selectedPage;
   const displayName =
     [profile.first_name, profile.last_name].filter(Boolean).join(" ") || profile.email;
-  const allItems: MenuItem[] = [...MENU.flatMap((s) => s.items), SETTINGS_ITEM];
+  const allItems: MenuItem[] = [...menu.flatMap((s) => s.items), SETTINGS_ITEM];
   const current = allItems.find((i) => i.key === page);
   const title = page === "profile" ? "Профиль" : current?.label;
 
@@ -120,7 +139,9 @@ export default function App() {
     }
     if (page === "groups") return <GroupsPage />;
     if (page === "colleagues") return <UsersPage />;
-    if (page === "settings" && isAdmin) return <SettingsPage />;
+    if (page === "settings" && canOpenSettings) {
+      return <SettingsPage canManageRoles={isAdmin} canManageAccess={canManageAccess} />;
+    }
     return <ComingSoon title={current?.label ?? "Раздел"} />;
   }
 
@@ -140,13 +161,13 @@ export default function App() {
     <div className="shell">
       <aside className="sidebar">
         <div className="brand">TestPortal</div>
-        {MENU.map((section, index) => (
+        {menu.map((section, index) => (
           <div key={section.title ?? index}>
             {section.title && <div className="nav-title">{section.title}</div>}
             {section.items.map(button)}
           </div>
         ))}
-        {isAdmin && (
+        {canOpenSettings && (
           <div>
             <div className="nav-title">Система</div>
             {button(SETTINGS_ITEM)}

@@ -1,0 +1,164 @@
+.settings-tabs {
+  flex-wrap: wrap;
+}
+
+.access-toolbar,
+.access-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.access-toolbar {
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.access-toolbar input {
+  flex: 1 1 240px;
+  min-width: 0;
+  max-width: 360px;
+}
+
+.access-directory button,
+.access-toolbar input {
+  min-height: 40px;
+}
+
+.access-form {
+  display: grid;
+  gap: 12px;
+  max-width: 640px;
+  margin-bottom: 20px;
+}
+
+.access-form h2 {
+  font-size: 1.15rem;
+  margin: 0;
+}
+
+.access-form label {
+  display: grid;
+  gap: 6px;
+}
+
+.access-table-wrap {
+  overflow-x: auto;
+}
+
+.access-directory table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.access-directory th,
+.access-directory td {
+  padding: 8px 12px;
+  border-bottom: 1px solid #4a4e5a;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.access-directory thead {
+  background: #20222d;
+}
+
+.access-directory th:last-child {
+  width: 1%;
+}
+
+.access-directory td .access-actions {
+  flex-wrap: nowrap;
+}
+
+.access-directory td .access-actions button {
+  flex: none;
+  min-height: 34px;
+  padding: 4px 9px;
+  font-size: 0.875rem;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+.access-delete-prompt {
+  margin: 0 0 8px;
+}
+
+.access-directory .access-disclosure {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  min-height: 34px;
+  padding: 0 4px 0 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.access-disclosure:hover {
+  text-decoration: underline;
+}
+
+.access-members-row td {
+  padding-left: 30px;
+  background: #242632;
+}
+
+.access-members-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.access-members-list li {
+  padding: 6px 0;
+}
+
+.access-members-list small {
+  display: block;
+}
+
+.access-people {
+  min-inline-size: 0;
+  margin: 0;
+  border: 1px solid #4a4e5a;
+  border-radius: 10px;
+}
+
+.access-people > input {
+  width: 100%;
+}
+
+.access-people-list {
+  max-height: 260px;
+  overflow-y: auto;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.access-people-list li + li {
+  border-top: 1px solid #4a4e5a;
+}
+
+.access-people-list label {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  padding: 8px 4px;
+  cursor: pointer;
+}
+
+.access-people-list input {
+  width: 18px;
+  height: 18px;
+  margin: 2px 4px 0 0;
+  accent-color: #2563eb;
+}
+
+.access-people-list small {
+  display: block;
+  overflow-wrap: anywhere;
+}

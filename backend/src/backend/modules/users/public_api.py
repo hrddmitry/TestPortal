@@ -1,0 +1,77 @@
+from dataclasses import dataclass
+from typing import Literal
+
+from sqlalchemy import or_, select, update
+from sqlalchemy.orm import Session
+
+from backend.modules.users.models import User
+
+AssignmentField = Literal["department_id", "position_id"]
+
+
+@dataclass(frozen=True)
+class AssignmentCandidate:
+    id: int
+    first_name: str | None
+    last_name: str | None
+    is_active: bool
+    assignment_id: int | None
+    position_id: int | None
+
+
+class AssignmentConflict(Exception):
+    pass
+
+
+def list_assignment_candidates(
+    db: Session, field: AssignmentField, target_id: int, *, members_only: bool = False
+) -> list[AssignmentCandidate]:
+    column = getattr(User, field)
+    assigned = column == target_id
+    eligible = assigned if members_only else or_(User.is_active, assigned)
+    rows = db.execute(
+        select(User.id, User.first_name, User.last_name, User.is_active, column, User.position_id)
+        .where(User.deleted_at.is_(None), eligible)
+        .order_by(User.last_name, User.first_name, User.email)
+    )
+    return [AssignmentCandidate(*row) for row in rows]
+
+
+def change_assignments(
+    db: Session,
+    field: AssignmentField,
+    target_id: int,
+    additions: dict[int, int | None],
+    removals: set[int],
+) -> None:
+    if additions.keys() & removals:
+        raise AssignmentConflict
+    requested_ids = additions.keys() | removals
+    if not requested_ids:
+        return
+
+    users = {
+        user.id: user for user in db.scalars(
+            select(User).where(User.id.in_(requested_ids), User.deleted_at.is_(None))
+            .order_by(User.id).with_for_update()
+        )
+    }
+    if users.keys() != requested_ids:
+        raise AssignmentConflict
+
+    for user_id, previous_id in additions.items():
+        user = users[user_id]
+        if not user.is_active or getattr(user, field) not in (previous_id, target_id):
+            raise AssignmentConflict
+        setattr(user, field, target_id)
+
+    for user_id in removals:
+        user = users[user_id]
+        if getattr(user, field) == target_id:
+            setattr(user, field, None)
+
+
+def clear_assignments(db: Session, field: AssignmentField, target_id: int) -> None:
+    db.execute(
+        update(User).where(getattr(User, field) == target_id).values({field: None})
+    )

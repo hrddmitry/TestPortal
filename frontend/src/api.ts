@@ -4,6 +4,15 @@ const TOKEN_KEY = "testportal_token";
 
 let unauthorizedHandler: (() => void) | null = null;
 
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
 export function setUnauthorizedHandler(handler: (() => void) | null) {
   unauthorizedHandler = handler;
 }
@@ -48,7 +57,7 @@ export async function apiRequest<T>(
     const message = Array.isArray(detail)
       ? detail.map((item: { msg: string }) => item.msg).join("; ")
       : detail;
-    throw new Error(message ?? `Request failed: ${response.status}`);
+    throw new ApiError(response.status, message ?? `Request failed: ${response.status}`);
   }
 
   if (response.status === 204) {

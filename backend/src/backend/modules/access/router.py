@@ -6,9 +6,14 @@ from backend.modules.access import crud, schemas
 from backend.modules.access.models import Department, Position
 from backend.modules.auth.permissions import require_permission
 from backend.modules.users.models import User
+from backend.modules.users.public_api import AssignmentConflict
 
 
 router = APIRouter(prefix="/api/access", tags=["access"])
+
+
+def assignment_conflict() -> HTTPException:
+    return HTTPException(status_code=409, detail="assignment_conflict")
 
 
 @router.get("/departments", response_model=list[schemas.DepartmentRead])
@@ -59,7 +64,7 @@ def update_department(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("access.manage")),
 ) -> Department:
-    department = crud.get_department(db, department_id)
+    department = crud.get_department(db, department_id, lock=True)
     if department is None or department.deleted_at is not None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -74,7 +79,29 @@ def update_department(
                 detail="Department with this name already exists",
             )
 
-    return crud.update_department(db, department, data)
+    try:
+        return crud.update_department(db, department, data)
+    except AssignmentConflict as exc:
+        raise assignment_conflict() from exc
+
+
+@router.get("/departments/{department_id}/candidates", response_model=list[schemas.DirectoryCandidate])
+def department_candidates(
+    department_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("access.manage")),
+) -> list[schemas.DirectoryCandidate]:
+    return crud.list_directory_candidates(db, get_department(department_id, db, current_user))
+
+
+@router.get("/departments/{department_id}/members", response_model=list[schemas.DirectoryCandidate])
+def department_members(
+    department_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("access.manage")),
+) -> list[schemas.DirectoryCandidate]:
+    entry = get_department(department_id, db, current_user)
+    return crud.list_directory_candidates(db, entry, members_only=True)
 
 
 @router.delete("/departments/{department_id}", response_model=schemas.DepartmentRead)
@@ -83,7 +110,7 @@ def delete_department(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("access.manage")),
 ) -> Department:
-    department = crud.get_department(db, department_id)
+    department = crud.get_department(db, department_id, lock=True)
     if department is None or department.deleted_at is not None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -140,7 +167,7 @@ def update_position(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("access.manage")),
 ) -> Position:
-    position = crud.get_position(db, position_id)
+    position = crud.get_position(db, position_id, lock=True)
     if position is None or position.deleted_at is not None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -155,7 +182,29 @@ def update_position(
                 detail="Position with this name already exists",
             )
 
-    return crud.update_position(db, position, data)
+    try:
+        return crud.update_position(db, position, data)
+    except AssignmentConflict as exc:
+        raise assignment_conflict() from exc
+
+
+@router.get("/positions/{position_id}/candidates", response_model=list[schemas.DirectoryCandidate])
+def position_candidates(
+    position_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("access.manage")),
+) -> list[schemas.DirectoryCandidate]:
+    return crud.list_directory_candidates(db, get_position(position_id, db, current_user))
+
+
+@router.get("/positions/{position_id}/members", response_model=list[schemas.DirectoryCandidate])
+def position_members(
+    position_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("access.manage")),
+) -> list[schemas.DirectoryCandidate]:
+    entry = get_position(position_id, db, current_user)
+    return crud.list_directory_candidates(db, entry, members_only=True)
 
 
 @router.delete("/positions/{position_id}", response_model=schemas.PositionRead)
@@ -164,7 +213,7 @@ def delete_position(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("access.manage")),
 ) -> Position:
-    position = crud.get_position(db, position_id)
+    position = crud.get_position(db, position_id, lock=True)
     if position is None or position.deleted_at is not None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
