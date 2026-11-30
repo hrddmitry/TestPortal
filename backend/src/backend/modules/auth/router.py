@@ -59,6 +59,11 @@ def load_current_user(db: Session, user_id: int) -> User:
             status_code=status.HTTP_404_NOT_FOUND,
             detail="User not found",
         )
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="User is inactive",
+        )
     return user
 
 
