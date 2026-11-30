@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     secret_key: str
     algorithm: str = "HS256"
     access_token_expire_minutes: int = 30
+    enable_groups_module: bool = True
+    enable_access_module: bool = True
 
     @model_validator(mode="after")
     def validate_secret_key(self) -> "Settings":

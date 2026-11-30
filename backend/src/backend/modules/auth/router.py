@@ -2,7 +2,6 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-import backend.modules.groups.models  # noqa: F401
 from backend.core.database import get_db
 from backend.modules.auth.dependencies import get_current_user_id
 from backend.modules.auth.schemas import (
