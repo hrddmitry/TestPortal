@@ -8,6 +8,7 @@ const EMPTY = {
   last_name: "",
   phone: "",
   location: "",
+  birthday: "",
   hired_at: "",
   password: "",
 };
@@ -51,6 +52,7 @@ export default function UsersPage() {
           last_name: form.last_name,
           phone: form.phone || null,
           location: form.location || null,
+          birthday: form.birthday || null,
           hired_at: form.hired_at || null,
           password: form.password,
         }),
@@ -88,6 +90,7 @@ export default function UsersPage() {
           <input placeholder="Имя" value={form.first_name} onChange={set("first_name")} />
           <input placeholder="Телефон" value={form.phone} onChange={set("phone")} />
           <input placeholder="Город" value={form.location} onChange={set("location")} />
+          <input type="date" title="Дата рождения" value={form.birthday} onChange={set("birthday")} />
           <input type="date" title="Дата приёма" value={form.hired_at} onChange={set("hired_at")} />
           <input
             type="password"
