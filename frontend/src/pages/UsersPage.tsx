@@ -55,12 +55,6 @@ export default function UsersPage() {
           password: form.password,
         }),
       });
-      if (form.password) {
-        await apiRequest(`/api/users/${created.id}/password`, {
-          method: "PUT",
-          body: JSON.stringify({ password: form.password }),
-        });
-      }
       setForm(EMPTY);
       setInfo(`Пользователь ${created.email} создан`);
       await loadUsers();
