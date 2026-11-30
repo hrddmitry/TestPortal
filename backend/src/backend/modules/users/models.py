@@ -1,6 +1,6 @@
 from datetime import date, datetime
 
-from sqlalchemy import Date, DateTime, String, Text, func
+from sqlalchemy import Date, DateTime, ForeignKey, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from backend.core.database import Base
@@ -44,6 +44,14 @@ class User(Base):
     )
     hired_at: Mapped[date | None] = mapped_column(
         Date, comment="Дата начала работы в компании"
+    )
+    department_id: Mapped[int | None] = mapped_column(
+        ForeignKey("departments.id", ondelete="SET NULL"),
+        comment="Отдел пользователя",
+    )
+    position_id: Mapped[int | None] = mapped_column(
+        ForeignKey("positions.id", ondelete="SET NULL"),
+        comment="Должность пользователя",
     )
     is_active: Mapped[bool] = mapped_column(
         default=True, comment="Активен ли пользователь"

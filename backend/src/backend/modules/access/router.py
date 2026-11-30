@@ -1,0 +1,173 @@
+﻿from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.orm import Session
+
+from backend.core.database import get_db
+from backend.modules.access import crud, schemas
+from backend.modules.access.models import Department, Position
+from backend.modules.auth.permissions import require_permission
+from backend.modules.users.models import User
+
+
+router = APIRouter(prefix="/api/access", tags=["access"])
+
+
+@router.get("/departments", response_model=list[schemas.DepartmentRead])
+def list_departments(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("access.manage")),
+) -> list[Department]:
+    return crud.list_departments(db)
+
+
+@router.post(
+    "/departments",
+    response_model=schemas.DepartmentRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_department(
+    data: schemas.DepartmentCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("access.manage")),
+) -> Department:
+    if crud.get_department_by_name(db, data.name):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Department with this name already exists",
+        )
+    return crud.create_department(db, data)
+
+
+@router.get("/departments/{department_id}", response_model=schemas.DepartmentRead)
+def get_department(
+    department_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("access.manage")),
+) -> Department:
+    department = crud.get_department(db, department_id)
+    if department is None or department.deleted_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Department not found",
+        )
+    return department
+
+
+@router.patch("/departments/{department_id}", response_model=schemas.DepartmentRead)
+def update_department(
+    department_id: int,
+    data: schemas.DepartmentUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("access.manage")),
+) -> Department:
+    department = crud.get_department(db, department_id)
+    if department is None or department.deleted_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Department not found",
+        )
+
+    if data.name is not None:
+        existing = crud.get_department_by_name(db, data.name)
+        if existing and existing.id != department.id:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Department with this name already exists",
+            )
+
+    return crud.update_department(db, department, data)
+
+
+@router.delete("/departments/{department_id}", response_model=schemas.DepartmentRead)
+def delete_department(
+    department_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("access.manage")),
+) -> Department:
+    department = crud.get_department(db, department_id)
+    if department is None or department.deleted_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Department not found",
+        )
+    return crud.soft_delete_department(db, department)
+
+
+@router.get("/positions", response_model=list[schemas.PositionRead])
+def list_positions(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("access.manage")),
+) -> list[Position]:
+    return crud.list_positions(db)
+
+
+@router.post(
+    "/positions",
+    response_model=schemas.PositionRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_position(
+    data: schemas.PositionCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("access.manage")),
+) -> Position:
+    if crud.get_position_by_name(db, data.name):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Position with this name already exists",
+        )
+    return crud.create_position(db, data)
+
+
+@router.get("/positions/{position_id}", response_model=schemas.PositionRead)
+def get_position(
+    position_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("access.manage")),
+) -> Position:
+    position = crud.get_position(db, position_id)
+    if position is None or position.deleted_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Position not found",
+        )
+    return position
+
+
+@router.patch("/positions/{position_id}", response_model=schemas.PositionRead)
+def update_position(
+    position_id: int,
+    data: schemas.PositionUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("access.manage")),
+) -> Position:
+    position = crud.get_position(db, position_id)
+    if position is None or position.deleted_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Position not found",
+        )
+
+    if data.name is not None:
+        existing = crud.get_position_by_name(db, data.name)
+        if existing and existing.id != position.id:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Position with this name already exists",
+            )
+
+    return crud.update_position(db, position, data)
+
+
+@router.delete("/positions/{position_id}", response_model=schemas.PositionRead)
+def delete_position(
+    position_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("access.manage")),
+) -> Position:
+    position = crud.get_position(db, position_id)
+    if position is None or position.deleted_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Position not found",
+        )
+    return crud.soft_delete_position(db, position)

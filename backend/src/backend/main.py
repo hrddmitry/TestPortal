@@ -32,10 +32,12 @@ def health(db: DbSession) -> dict[str, str]:
         raise HTTPException(status_code=503, detail="Database unavailable")
     return {"status": "ok", "database": "ok"}
 
+from backend.modules.access.router import router as access_router
 from backend.modules.auth.router import router as auth_router
 from backend.modules.roles.router import router as roles_router
 from backend.modules.groups.router import router as groups_router
 from backend.modules.users.router import router as users_router
+app.include_router(access_router)
 app.include_router(auth_router)
 app.include_router(roles_router)
 app.include_router(users_router)
