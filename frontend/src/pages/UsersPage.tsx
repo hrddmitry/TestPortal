@@ -84,20 +84,52 @@ export default function UsersPage() {
         {info && <p className="muted">{info}</p>}
         <p className={form.password.length > 0 && form.password.length < 8 ? "error" : "muted"}>Пароль нового пользователя — не менее 8 символов.</p>
 
-        <div className="row">
-          <input placeholder="Email" value={form.email} onChange={set("email")} />
-          <input placeholder="Фамилия" value={form.last_name} onChange={set("last_name")} />
-          <input placeholder="Имя" value={form.first_name} onChange={set("first_name")} />
-          <input placeholder="Телефон" value={form.phone} onChange={set("phone")} />
-          <input placeholder="Город" value={form.location} onChange={set("location")} />
-          <input type="date" title="Дата рождения" value={form.birthday} onChange={set("birthday")} />
-          <input type="date" title="Дата приёма" value={form.hired_at} onChange={set("hired_at")} />
-          <input
-            type="password"
-            placeholder="Пароль (мин. 8 символов)"
-            value={form.password}
-            onChange={set("password")}
-          />
+        <div className="profile-grid">
+          <label className="profile-field">
+            <span>Email</span>
+            <input placeholder="Email" value={form.email} onChange={set("email")} />
+          </label>
+
+          <label className="profile-field">
+            <span>Фамилия</span>
+            <input placeholder="Фамилия" value={form.last_name} onChange={set("last_name")} />
+          </label>
+
+          <label className="profile-field">
+            <span>Имя</span>
+            <input placeholder="Имя" value={form.first_name} onChange={set("first_name")} />
+          </label>
+
+          <label className="profile-field">
+            <span>Телефон</span>
+            <input placeholder="Телефон" value={form.phone} onChange={set("phone")} />
+          </label>
+
+          <label className="profile-field">
+            <span>Город</span>
+            <input placeholder="Город" value={form.location} onChange={set("location")} />
+          </label>
+
+          <label className="profile-field">
+            <span>Дата рождения</span>
+            <input type="date" value={form.birthday} onChange={set("birthday")} />
+          </label>
+
+          <label className="profile-field">
+            <span>Дата приёма</span>
+            <input type="date" value={form.hired_at} onChange={set("hired_at")} />
+          </label>
+
+          <label className="profile-field">
+            <span>Пароль</span>
+            <input
+              type="password"
+              placeholder="Пароль (мин. 8 символов)"
+              value={form.password}
+              onChange={set("password")}
+            />
+          </label>
+
           <button
             className="primary"
             disabled={!form.email.trim() || !form.first_name.trim() || !form.last_name.trim() || form.password.length < 8}
@@ -125,30 +157,65 @@ export default function UsersPage() {
           <p className="muted">Выберите пользователя слева.</p>
         ) : (
           <>
-            <p><strong>{fullName(selected)}</strong></p>
-            <p className="muted">ID: {selected.id}</p>
-            <p>Email: {selected.email}</p>
-            <p>Телефон: {selected.phone ?? "—"}</p>
-            <p>Город: {selected.location ?? "—"}</p>
-            <p>Дата рождения: {selected.birthday ?? "—"}</p>
-            <p>Дата приёма: {selected.hired_at ?? "—"}</p>
-            <p>О себе: {selected.about ?? "—"}</p>
-            <p className={newPassword.length > 0 && newPassword.length < 8 ? "error" : "muted"}>Новый пароль — не менее 8 символов.</p>
-            <div className="row">
-              <input
-                type="password"
-                placeholder="Новый пароль (мин. 8 символов)"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-              />
-              <button
-                className="primary"
-                disabled={newPassword.length < 8}
-                onClick={changePassword}
-              >
-                Сменить пароль
-              </button>
-            </div>
+            <div className="profile-head">
+          <p><strong>{fullName(selected)}</strong></p>
+          <p className="muted">ID: {selected.id}</p>
+        </div>
+
+        <div className="profile-grid">
+          <div className="profile-field">
+            <span>Email</span>
+            <p>{selected.email}</p>
+          </div>
+
+          <div className="profile-field">
+            <span>Телефон</span>
+            <p>{selected.phone ?? "—"}</p>
+          </div>
+
+          <div className="profile-field">
+            <span>Город</span>
+            <p>{selected.location ?? "—"}</p>
+          </div>
+
+          <div className="profile-field">
+            <span>Дата рождения</span>
+            <p>{selected.birthday ?? "—"}</p>
+          </div>
+
+          <div className="profile-field">
+            <span>Дата приёма</span>
+            <p>{selected.hired_at ?? "—"}</p>
+          </div>
+
+          <div className="profile-field profile-field-wide">
+            <span>О себе</span>
+            <p>{selected.about ?? "—"}</p>
+          </div>
+        </div>
+
+        <h3>Смена пароля</h3>
+        <p className={newPassword.length > 0 && newPassword.length < 8 ? "error" : "muted"}>Новый пароль — не менее 8 символов.</p>
+
+        <div className="form-grid">
+          <label className="field">
+            <span>Новый пароль</span>
+            <input
+              type="password"
+              placeholder="Новый пароль (мин. 8 символов)"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+            />
+          </label>
+
+          <button
+            className="primary"
+            disabled={newPassword.length < 8}
+            onClick={changePassword}
+          >
+            Сменить пароль
+          </button>
+        </div>
           </>
         )}
       </div>
