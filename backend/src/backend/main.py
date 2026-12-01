@@ -2,7 +2,7 @@ import importlib
 import logging
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
@@ -29,6 +29,16 @@ if not settings.is_vercel_deployment:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+
+@app.middleware("http")
+async def prevent_api_caching(request: Request, call_next):
+    response = await call_next(request)
+    path = request.url.path
+    if path == "/api" or path.startswith("/api/"):
+        response.headers["Cache-Control"] = "private, no-store"
+    return response
+
 
 DbSession = Annotated[Session, Depends(get_db)]
 
