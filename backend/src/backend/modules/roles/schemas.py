@@ -1,4 +1,6 @@
-﻿from pydantic import BaseModel, ConfigDict, Field
+﻿from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class RoleCreate(BaseModel):
@@ -10,6 +12,7 @@ class RoleRead(BaseModel):
     id: int
     name: str
     description: str | None
+    is_default: bool
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -25,5 +28,40 @@ class PermissionRead(BaseModel):
     code: str
     name: str
     description: str | None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+OverrideState = Literal["inherit", "allow", "deny"]
+
+
+class PermissionOverrideUpdate(BaseModel):
+    permission_id: int = Field(gt=0)
+    state: OverrideState
+
+
+class PermissionOverridesUpdate(BaseModel):
+    overrides: list[PermissionOverrideUpdate]
+
+    @model_validator(mode="after")
+    def unique_permission_ids(self) -> "PermissionOverridesUpdate":
+        if len({item.permission_id for item in self.overrides}) != len(self.overrides):
+            raise ValueError("Permission IDs must be unique")
+        return self
+
+
+class PermissionOverrideRead(PermissionOverrideUpdate):
+    code: str
+    name: str
+    description: str | None
+    role_allowed: bool
+    effective: bool
+
+
+class PermissionOverrideUserRead(BaseModel):
+    id: int
+    first_name: str | None
+    last_name: str | None
+    email: str
 
     model_config = ConfigDict(from_attributes=True)

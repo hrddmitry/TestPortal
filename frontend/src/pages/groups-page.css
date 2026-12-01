@@ -1,0 +1,64 @@
+.groups-page .card {
+  min-width: 0;
+}
+
+.groups-page .group-select-button {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.groups-page .group-rules h3 {
+  margin-bottom: 4px;
+}
+
+.group-rule-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 10px;
+}
+
+.group-rule-picker {
+  min-width: 0;
+  margin: 0;
+  border: 1px solid #444a58;
+  border-radius: 8px;
+}
+
+.group-rule-items {
+  display: grid;
+  gap: 6px;
+  max-height: 160px;
+  overflow: auto;
+}
+
+.group-rule-items label {
+  display: flex;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+
+.group-rule-items input {
+  flex: none;
+}
+
+.group-member-list li {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+
+.group-member-list small {
+  display: block;
+}
+
+.groups-page select {
+  max-width: 100%;
+}
+
+@media (max-width: 950px) {
+  .groups-page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

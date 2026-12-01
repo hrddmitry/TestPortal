@@ -86,6 +86,13 @@ export default function App() {
     setPageState("groups");
   }
 
+  async function refreshProfile() {
+    const token = getAccessToken();
+    if (!token) return;
+    const updated = await apiRequest<Profile>("/api/auth/me");
+    if (getAccessToken() === token) setProfile(updated);
+  }
+
   if (restoring) {
     return (
       <div className="login">
@@ -116,9 +123,11 @@ export default function App() {
     );
   }
 
-  const isAdmin = profile.permissions.includes("roles.manage");
+  const canManageRoles = profile.permissions.includes("roles.manage");
+  const canManagePermissions = profile.permissions.includes("permissions.manage");
+  const canManageUsers = profile.permissions.includes("users.manage");
   const canManageAccess = modules.access === true && profile.permissions.includes("access.manage");
-  const canOpenSettings = isAdmin || canManageAccess;
+  const canOpenSettings = canManageRoles || canManagePermissions || canManageAccess;
   const menu = MENU.map((section) => ({
     ...section,
     items: section.items.filter((item) => item.key !== "groups" || modules.groups),
@@ -139,8 +148,17 @@ export default function App() {
     }
     if (page === "groups") return <GroupsPage />;
     if (page === "colleagues") return <UsersPage />;
-    if (page === "settings" && canOpenSettings) {
-      return <SettingsPage canManageRoles={isAdmin} canManageAccess={canManageAccess} />;
+    if (page === "settings" && canOpenSettings && profile) {
+      return (
+        <SettingsPage
+          canManageRoles={canManageRoles}
+          canManagePermissions={canManagePermissions}
+          canManageUsers={canManageUsers}
+          canManageAccess={canManageAccess}
+          currentUserId={profile.id}
+          onProfileChanged={refreshProfile}
+        />
+      );
     }
     return <ComingSoon title={current?.label ?? "Раздел"} />;
   }
@@ -158,7 +176,7 @@ export default function App() {
   }
 
   return (
-    <div className="shell">
+    <div className={`shell${page === "settings" ? " settings-shell" : ""}`}>
       <aside className="sidebar">
         <div className="brand">TestPortal</div>
         {menu.map((section, index) => (

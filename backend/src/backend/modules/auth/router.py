@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -16,21 +16,19 @@ from backend.modules.auth.security import (
     hash_password,
     verify_password,
 )
+from backend.modules.roles.crud import list_effective_permissions
 from backend.modules.users.crud import get_user
 from backend.modules.users.models import User
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
-def build_profile(user: User) -> ProfileRead:
-    permissions = list(user.permissions)
-    for role in user.roles:
-        permissions.extend(role.permissions)
-
+def build_profile(db: Session, user: User, request: Request) -> ProfileRead:
+    permissions = list_effective_permissions(db, user.id)
     permission_codes = {p.code for p in permissions}
     permission_names = {p.name for p in permissions}
 
-    groups = getattr(user, "groups", [])
+    group_names = getattr(request.app.state, "profile_group_names", None)
 
     return ProfileRead(
         id=user.id,
@@ -47,7 +45,7 @@ def build_profile(user: User) -> ProfileRead:
         roles=sorted(role.name for role in user.roles),
         permissions=sorted(permission_codes),
         permission_names=sorted(permission_names),
-        groups=sorted(g.name for g in groups if g.deleted_at is None),
+        groups=group_names(db, user.id) if group_names else [],
     )
 
 
@@ -97,15 +95,17 @@ def login(
 
 @router.get("/me", response_model=ProfileRead)
 def read_current_user(
+    request: Request,
     current_user_id: int = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> ProfileRead:
-    return build_profile(load_current_user(db, current_user_id))
+    return build_profile(db, load_current_user(db, current_user_id), request)
 
 
 @router.patch("/me", response_model=ProfileRead)
 def update_current_user(
     data: ProfileUpdate,
+    request: Request,
     current_user_id: int = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> ProfileRead:
@@ -114,7 +114,7 @@ def update_current_user(
         setattr(user, field, value)
     db.commit()
     db.refresh(user)
-    return build_profile(user)
+    return build_profile(db, user, request)
 
 
 @router.put("/me/password")

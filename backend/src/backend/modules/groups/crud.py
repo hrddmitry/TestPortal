@@ -1,15 +1,20 @@
 ﻿from datetime import datetime, timezone
 
-from sqlalchemy import select
+from sqlalchemy import and_, delete, or_, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from backend.modules.groups.models import Group, group_members
-from backend.modules.groups.schemas import GroupCreate, GroupUpdate
+from backend.modules.access.models import Department, Position
+from backend.modules.groups.models import Group, group_departments, group_members, group_positions
+from backend.modules.groups.schemas import GroupCreate, GroupMemberRead, GroupOptions, GroupRules, GroupUpdate
 from backend.modules.users.models import User
 
 
-def get_group(db: Session, group_id: int) -> Group | None:
-    return db.get(Group, group_id)
+def get_group(db: Session, group_id: int, *, for_update: bool = False) -> Group | None:
+    statement = select(Group).where(Group.id == group_id, Group.deleted_at.is_(None))
+    if for_update:
+        statement = statement.with_for_update()
+    return db.scalar(statement)
 
 
 def get_group_by_name(db: Session, name: str) -> Group | None:
@@ -52,27 +57,102 @@ def soft_delete_group(db: Session, group: Group) -> Group:
     return group
 
 
-def add_member(db: Session, group: Group, user: User) -> Group:
-    if user not in group.members:
-        group.members.append(user)
-        db.commit()
-        db.refresh(group)
-    return group
+def add_member(db: Session, group_id: int, user_id: int) -> None:
+    db.execute(insert(group_members).values(group_id=group_id, user_id=user_id).on_conflict_do_nothing())
+    db.commit()
 
 
-def remove_member(db: Session, group: Group, user: User) -> Group:
-    if user in group.members:
-        group.members.remove(user)
-        db.commit()
-        db.refresh(group)
-    return group
+def remove_member(db: Session, group_id: int, user_id: int) -> None:
+    db.execute(delete(group_members).where(group_members.c.group_id == group_id, group_members.c.user_id == user_id))
+    db.commit()
 
 
-def list_group_members(db: Session, group_id: int) -> list[User]:
-    result = db.scalars(
-        select(User)
-        .join(group_members, User.id == group_members.c.user_id)
-        .where(group_members.c.group_id == group_id, User.deleted_at.is_(None))
-        .order_by(User.last_name, User.first_name, User.email)
+def _membership_sources(group_id):
+    manual = select(1).where(group_members.c.group_id == group_id, group_members.c.user_id == User.id).exists()
+    via_department = and_(
+        User.is_active.is_(True),
+        select(1).select_from(group_departments.join(Department)).where(
+            group_departments.c.group_id == group_id,
+            group_departments.c.department_id == User.department_id,
+            Department.deleted_at.is_(None),
+        ).exists(),
     )
-    return list(result)
+    via_position = and_(
+        User.is_active.is_(True),
+        select(1).select_from(group_positions.join(Position)).where(
+            group_positions.c.group_id == group_id,
+            group_positions.c.position_id == User.position_id,
+            Position.deleted_at.is_(None),
+        ).exists(),
+    )
+    return manual, via_department, via_position
+
+
+def list_group_members(db: Session, group_id: int) -> list[GroupMemberRead]:
+    manual, via_department, via_position = _membership_sources(group_id)
+    rows = db.execute(
+        select(
+            User.id, User.email, User.first_name, User.last_name,
+            manual.label("manual"), via_department.label("via_department"), via_position.label("via_position"),
+        )
+        .where(User.deleted_at.is_(None), or_(manual, via_department, via_position))
+        .order_by(User.last_name, User.first_name, User.email)
+    ).mappings()
+    return [GroupMemberRead.model_validate(row) for row in rows]
+
+
+def list_user_group_names(db: Session, user_id: int) -> list[str]:
+    return sorted(db.scalars(
+        select(Group.name)
+        .select_from(Group)
+        .join(User, User.id == user_id)
+        .where(Group.deleted_at.is_(None), User.deleted_at.is_(None), or_(*_membership_sources(Group.id)))
+    ))
+
+
+def list_group_options(db: Session) -> GroupOptions:
+    return GroupOptions(
+        users=db.execute(
+            select(User.id, User.email, User.first_name, User.last_name)
+            .where(User.is_active.is_(True), User.deleted_at.is_(None))
+            .order_by(User.last_name, User.first_name, User.email)
+        ).all(),
+        departments=db.execute(
+            select(Department.id, Department.name).where(Department.deleted_at.is_(None)).order_by(Department.name)
+        ).all(),
+        positions=db.execute(
+            select(Position.id, Position.name).where(Position.deleted_at.is_(None)).order_by(Position.name)
+        ).all(),
+    )
+
+
+def get_group_rules(db: Session, group_id: int) -> GroupRules:
+    return GroupRules(
+        department_ids=set(db.scalars(
+            select(group_departments.c.department_id).join(Department)
+            .where(group_departments.c.group_id == group_id, Department.deleted_at.is_(None))
+        )),
+        position_ids=set(db.scalars(
+            select(group_positions.c.position_id).join(Position)
+            .where(group_positions.c.group_id == group_id, Position.deleted_at.is_(None))
+        )),
+    )
+
+
+class InvalidGroupRules(Exception):
+    pass
+
+
+def update_group_rules(db: Session, group_id: int, rules: GroupRules) -> None:
+    for model, table, column, ids in (
+        (Department, group_departments, group_departments.c.department_id, rules.department_ids),
+        (Position, group_positions, group_positions.c.position_id, rules.position_ids),
+    ):
+        if ids and set(db.scalars(
+            select(model.id).where(model.deleted_at.is_(None), model.id.in_(ids))
+        )) != ids:
+            raise InvalidGroupRules
+        db.execute(delete(table).where(table.c.group_id == group_id))
+        if ids:
+            db.execute(insert(table), [{"group_id": group_id, column.name: value} for value in sorted(ids)])
+    db.commit()

@@ -24,3 +24,36 @@ class GroupRead(GroupBase):
     created_at: datetime
     updated_at: datetime | None
     deleted_at: datetime | None
+
+
+class MemberOption(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    email: str
+    first_name: str | None
+    last_name: str | None
+
+
+class GroupMemberRead(MemberOption):
+    manual: bool
+    via_department: bool
+    via_position: bool
+
+
+class DirectoryOption(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+
+
+class GroupOptions(BaseModel):
+    users: list[MemberOption]
+    departments: list[DirectoryOption]
+    positions: list[DirectoryOption]
+
+
+class GroupRules(BaseModel):
+    department_ids: set[int]
+    position_ids: set[int]

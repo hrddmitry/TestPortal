@@ -75,7 +75,11 @@ for module_name, enabled, module_path in OPTIONAL_MODULES:
         continue
 
     try:
-        module_router = importlib.import_module(module_path).router
+        module = importlib.import_module(module_path)
+        if hasattr(module, "register_routes"):
+            module.register_routes(app)
+        else:
+            app.include_router(module.router)
     except Exception:
         app.state.optional_modules[module_name] = "unavailable"
         logger.exception(
@@ -84,7 +88,6 @@ for module_name, enabled, module_path in OPTIONAL_MODULES:
         )
         continue
 
-    app.include_router(module_router)
     app.state.optional_modules[module_name] = "enabled"
 
 

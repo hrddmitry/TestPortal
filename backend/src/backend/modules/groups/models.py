@@ -33,6 +33,20 @@ group_members = Table(
     comment="Участники групп",
 )
 
+group_departments = Table(
+    "group_departments",
+    Base.metadata,
+    Column("group_id", Integer, ForeignKey("groups.id", ondelete="CASCADE"), primary_key=True),
+    Column("department_id", Integer, ForeignKey("departments.id", ondelete="CASCADE"), primary_key=True),
+)
+
+group_positions = Table(
+    "group_positions",
+    Base.metadata,
+    Column("group_id", Integer, ForeignKey("groups.id", ondelete="CASCADE"), primary_key=True),
+    Column("position_id", Integer, ForeignKey("positions.id", ondelete="CASCADE"), primary_key=True),
+)
+
 
 class Group(Base):
     __tablename__ = "groups"

@@ -11,6 +11,18 @@ from backend.modules.users.models import User
 router = APIRouter(prefix="/api/groups", tags=["groups"])
 
 
+def register_routes(app) -> None:
+    app.include_router(router)
+    app.state.profile_group_names = crud.list_user_group_names
+
+
+def get_active_group(db: Session, group_id: int, *, for_update: bool = False) -> Group:
+    group = crud.get_group(db, group_id, for_update=for_update)
+    if group is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Group not found")
+    return group
+
+
 @router.get("", response_model=list[schemas.GroupRead])
 def list_groups(
     db: Session = Depends(get_db),
@@ -33,19 +45,21 @@ def create_group(
     return crud.create_group(db, data)
 
 
+@router.get("/options", response_model=schemas.GroupOptions)
+def list_group_options(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("groups.manage")),
+) -> schemas.GroupOptions:
+    return crud.list_group_options(db)
+
+
 @router.get("/{group_id}", response_model=schemas.GroupRead)
 def get_group(
     group_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("groups.manage")),
 ) -> Group:
-    group = crud.get_group(db, group_id)
-    if group is None or group.deleted_at is not None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Group not found",
-        )
-    return group
+    return get_active_group(db, group_id)
 
 
 @router.patch("/{group_id}", response_model=schemas.GroupRead)
@@ -55,12 +69,7 @@ def update_group(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("groups.manage")),
 ) -> Group:
-    group = crud.get_group(db, group_id)
-    if group is None or group.deleted_at is not None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Group not found",
-        )
+    group = get_active_group(db, group_id, for_update=True)
 
     if data.name is not None:
         existing = crud.get_group_by_name(db, data.name)
@@ -79,52 +88,56 @@ def delete_group(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("groups.manage")),
 ) -> Group:
-    group = crud.get_group(db, group_id)
-    if group is None or group.deleted_at is not None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Group not found",
-        )
+    group = get_active_group(db, group_id, for_update=True)
     return crud.soft_delete_group(db, group)
 
 
-@router.get("/{group_id}/members", response_model=list[dict])
+@router.get("/{group_id}/rules", response_model=schemas.GroupRules)
+def get_group_rules(
+    group_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("groups.manage")),
+) -> schemas.GroupRules:
+    get_active_group(db, group_id)
+    return crud.get_group_rules(db, group_id)
+
+
+@router.put("/{group_id}/rules", response_model=schemas.GroupRules)
+def update_group_rules(
+    group_id: int,
+    data: schemas.GroupRules,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("groups.manage")),
+) -> schemas.GroupRules:
+    get_active_group(db, group_id, for_update=True)
+    try:
+        crud.update_group_rules(db, group_id, data)
+    except crud.InvalidGroupRules:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Some departments or positions are no longer available",
+        ) from None
+    return data
+
+
+@router.get("/{group_id}/members", response_model=list[schemas.GroupMemberRead])
 def list_group_members(
     group_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("groups.manage")),
-) -> list[dict]:
-    group = crud.get_group(db, group_id)
-    if group is None or group.deleted_at is not None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Group not found",
-        )
-    return [
-        {
-            "id": user.id,
-            "email": user.email,
-            "first_name": user.first_name,
-            "last_name": user.last_name,
-        }
-        for user in crud.list_group_members(db, group_id)
-    ]
+) -> list[schemas.GroupMemberRead]:
+    get_active_group(db, group_id)
+    return crud.list_group_members(db, group_id)
 
 
-@router.post("/{group_id}/members/{user_id}", response_model=list[dict])
+@router.post("/{group_id}/members/{user_id}", response_model=list[schemas.GroupMemberRead])
 def add_group_member(
     group_id: int,
     user_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("groups.manage")),
-) -> list[dict]:
-    group = crud.get_group(db, group_id)
-
-    if group is None or group.deleted_at is not None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Group not found",
-        )
+) -> list[schemas.GroupMemberRead]:
+    get_active_group(db, group_id, for_update=True)
     user = db.get(User, user_id, populate_existing=True, with_for_update=True)
     if user is None or user.deleted_at is not None:
         raise HTTPException(
@@ -137,46 +150,24 @@ def add_group_member(
             detail="User is inactive",
         )
 
-    crud.add_member(db, group, user)
-    return [
-        {
-            "id": member.id,
-            "email": member.email,
-            "first_name": member.first_name,
-            "last_name": member.last_name,
-        }
-        for member in crud.list_group_members(db, group_id)
-    ]
+    crud.add_member(db, group_id, user_id)
+    return crud.list_group_members(db, group_id)
 
 
-@router.delete("/{group_id}/members/{user_id}", response_model=list[dict])
+@router.delete("/{group_id}/members/{user_id}", response_model=list[schemas.GroupMemberRead])
 def remove_group_member(
     group_id: int,
     user_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("groups.manage")),
-) -> list[dict]:
-    group = crud.get_group(db, group_id)
+) -> list[schemas.GroupMemberRead]:
+    get_active_group(db, group_id, for_update=True)
     user = db.get(User, user_id, with_for_update=True)
-
-    if group is None or group.deleted_at is not None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Group not found",
-        )
     if user is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="User not found",
         )
 
-    crud.remove_member(db, group, user)
-    return [
-        {
-            "id": member.id,
-            "email": member.email,
-            "first_name": member.first_name,
-            "last_name": member.last_name,
-        }
-        for member in crud.list_group_members(db, group_id)
-    ]
+    crud.remove_member(db, group_id, user_id)
+    return crud.list_group_members(db, group_id)
