@@ -8,11 +8,11 @@
 Источник функциональных идей: аудит стороннего портала KINGSTORE. Референсы предоставляются пользователем отдельно; не добавлять их в публичный репозиторий без явного решения. Переносим описанные потребности, не копируя код, тексты и оформление.
 
 ## Стек
-- Backend: Python 3.15.2, FastAPI, SQLAlchemy 2, Alembic, pydantic-settings, psycopg 3. Менеджер окружения: uv.
+- Backend: Python 3.14, FastAPI, SQLAlchemy 2, Alembic, pydantic-settings, psycopg 3. Менеджер окружения: uv.
 - База данных: PostgreSQL 18 (контейнер Docker, `compose.yaml` в корне).
 - Frontend: React + Vite 8 + TypeScript, линтер Oxlint, Node.js 26 LTS.
 - Платформа разработки: Windows, VS Code, PowerShell, Docker Desktop (WSL 2).
-- Планируется публикация на VPS, домен пока не проверен.
+- Целевая публикация — один проект Vercel Services с внешней PostgreSQL. Порядок подготовки описан в [README.md](../README.md#деплой-на-vercel).
 
 ## Структура репозитория
 ```

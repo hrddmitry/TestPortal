@@ -13,18 +13,22 @@ from backend.config import settings
 
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="TestPortal API")
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=[
-        "http://127.0.0.1:5173",
-        "http://localhost:5173",
-    ],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+app = FastAPI(
+    title="TestPortal API",
+    openapi_url=None if settings.is_vercel_deployment else "/openapi.json",
 )
+
+if not settings.is_vercel_deployment:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[
+            "http://127.0.0.1:5173",
+            "http://localhost:5173",
+        ],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
 DbSession = Annotated[Session, Depends(get_db)]
 
