@@ -10,9 +10,9 @@
 ## Стек
 - Backend: Python 3.14, FastAPI, SQLAlchemy 2, Alembic, pydantic-settings, psycopg 3. Менеджер окружения: uv.
 - База данных: PostgreSQL 18 (контейнер Docker, `compose.yaml` в корне).
-- Frontend: React + Vite 8 + TypeScript, линтер Oxlint, Node.js 26 LTS.
+- Frontend: React + Vite 8 + TypeScript, линтер Oxlint. Vercel использует Node.js 24.x.
 - Платформа разработки: Windows, VS Code, PowerShell, Docker Desktop (WSL 2).
-- Целевая публикация — один проект Vercel Services с внешней PostgreSQL. Порядок подготовки описан в [README.md](../README.md#деплой-на-vercel).
+- Production работает в одном проекте Vercel Services с PostgreSQL в Neon. Адрес, окружения и порядок выпуска описаны в [README.md](../README.md#деплой-на-vercel).
 
 ## Структура репозитория
 ```
