@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import certifi
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL, make_url
@@ -75,7 +76,7 @@ class Settings(BaseSettings):
         if self.is_vercel_deployment:
             url = url.update_query_dict({
                 "sslmode": "verify-full",
-                "sslrootcert": "system",
+                "sslrootcert": certifi.where(),
                 "connect_timeout": "5",
             })
         return url
