@@ -31,5 +31,5 @@ def get_user(db: Session, user_id: int) -> User | None:
 
 
 def list_users(db: Session) -> list[User]:
-    result = db.execute(select(User).order_by(User.id))
+    result = db.execute(select(User).where(User.deleted_at.is_(None)).order_by(User.id))
     return list(result.scalars().all())

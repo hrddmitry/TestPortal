@@ -72,7 +72,7 @@ def list_group_members(db: Session, group_id: int) -> list[User]:
     result = db.scalars(
         select(User)
         .join(group_members, User.id == group_members.c.user_id)
-        .where(group_members.c.group_id == group_id)
+        .where(group_members.c.group_id == group_id, User.deleted_at.is_(None))
         .order_by(User.last_name, User.first_name, User.email)
     )
     return list(result)

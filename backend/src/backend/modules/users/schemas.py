@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 
 class UserCreate(BaseModel):
-    email: str
+    email: EmailStr
     first_name: str
     last_name: str
     avatar: str | None = None

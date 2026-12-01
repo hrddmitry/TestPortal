@@ -119,17 +119,22 @@ def add_group_member(
     current_user: User = Depends(require_permission("groups.manage")),
 ) -> list[dict]:
     group = crud.get_group(db, group_id)
-    user = db.get(User, user_id)
 
     if group is None or group.deleted_at is not None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Group not found",
         )
-    if user is None:
+    user = db.get(User, user_id, populate_existing=True, with_for_update=True)
+    if user is None or user.deleted_at is not None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="User not found",
+        )
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="User is inactive",
         )
 
     crud.add_member(db, group, user)
@@ -152,7 +157,7 @@ def remove_group_member(
     current_user: User = Depends(require_permission("groups.manage")),
 ) -> list[dict]:
     group = crud.get_group(db, group_id)
-    user = db.get(User, user_id)
+    user = db.get(User, user_id, with_for_update=True)
 
     if group is None or group.deleted_at is not None:
         raise HTTPException(
