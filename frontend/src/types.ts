@@ -14,20 +14,6 @@ export interface Member {
   last_name: string | null;
 }
 
-export interface Role {
-  id: number;
-  name: string;
-  description: string | null;
-  is_default: boolean;
-}
-
-export interface Permission {
-  id: number;
-  code: string;
-  name: string;
-  description: string | null;
-}
-
 export interface LoginResponse {
   access_token: string;
   token_type: string;
@@ -60,9 +46,11 @@ export interface Profile {
   phone: string | null;
   about: string | null;
   hired_at: string | null;
+  department: string | null;
+  position: string | null;
   is_active: boolean;
-  roles: string[];
   permissions: string[];
   permission_names: string[];
+  section_access: Record<string, 0 | 1 | 2>;
   groups: string[];
 }

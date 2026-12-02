@@ -22,13 +22,16 @@ class UserCreate(BaseModel):
         return value.strip().lower()
 
 
-class UserRead(BaseModel):
+class UserSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
     email: str
     first_name: str | None
     last_name: str | None
+
+
+class UserRead(UserSummary):
     avatar: str | None
     birthday: date | None
     location: str | None
@@ -39,6 +42,7 @@ class UserRead(BaseModel):
     created_at: datetime
     updated_at: datetime | None
     deleted_at: datetime | None
+
 
 class SetPasswordRequest(BaseModel):
     password: str = Field(min_length=8)

@@ -55,7 +55,7 @@ def health(db: DbSession) -> dict[str, str]:
 # Эти модули обеспечивают идентификацию и управление доступом портала.
 for module_path in (
     "backend.modules.auth.router",
-    "backend.modules.roles.router",
+    "backend.modules.permissions.assignments",
     "backend.modules.users.router",
 ):
     app.include_router(importlib.import_module(module_path).router)

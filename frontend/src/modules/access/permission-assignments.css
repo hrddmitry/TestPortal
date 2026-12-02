@@ -1,0 +1,132 @@
+.permission-assignments {
+  display: grid;
+  grid-template-columns: minmax(280px, 2fr) minmax(0, 3fr);
+  align-items: start;
+  gap: 18px;
+  color-scheme: dark;
+}
+
+.assignment-targets {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  gap: 12px;
+  border: 1px solid #444a58;
+  border-radius: 8px;
+}
+
+.assignment-targets input,
+.assignment-targets select,
+.assignment-extras select {
+  min-width: 0;
+}
+
+.permission-assignments .field > span {
+  color: #b7bac5;
+}
+
+.assignment-matrix,
+.assignment-matrix select {
+  min-width: 0;
+}
+
+.assignment-options {
+  display: grid;
+  gap: 6px;
+  max-height: 420px;
+  overflow: auto;
+  border-top: 1px solid #444a58;
+  padding: 8px 0;
+}
+
+.assignment-options label,
+.assignment-levels label,
+.assignment-check {
+  display: flex;
+  align-items: start;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+
+.permission-assignments input:is([type="checkbox"], [type="radio"]) {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  padding: 0;
+  accent-color: #1cc99b;
+}
+
+.assignment-levels input[value="deny"] {
+  accent-color: #ee626b;
+}
+
+.assignment-levels input[value="inherit"] {
+  accent-color: #a4a8b7;
+}
+
+.assignment-matrix h3 {
+  margin: 0;
+}
+
+.assignment-section {
+  min-width: 0;
+  margin: 0;
+  padding: 8px 0 13px;
+  border: 0;
+  border-bottom: 1px solid #444a58;
+}
+
+.assignment-section legend {
+  padding: 10px 0 0;
+  font-weight: 600;
+}
+
+.assignment-section legend small {
+  display: block;
+  font-weight: 400;
+}
+
+.assignment-levels,
+.assignment-extras {
+  display: grid;
+  gap: 8px;
+}
+
+.assignment-levels {
+  grid-template-columns: repeat(auto-fit, minmax(min(115px, 100%), 1fr));
+}
+
+.assignment-extras {
+  grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 220px));
+  margin-top: 10px;
+}
+
+.assignment-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 8px;
+}
+
+@media (min-width: 1320px) {
+  .assignment-section {
+    position: relative;
+    padding: 12px 0 12px 124px;
+  }
+
+  .assignment-section legend {
+    position: absolute;
+    inset: 12px auto auto 0;
+    max-width: 115px;
+    padding: 0;
+  }
+}
+
+@media (max-width: 900px) {
+  .permission-assignments {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

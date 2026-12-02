@@ -27,13 +27,16 @@ interface GroupMember extends Member {
 
 const memberLabel = (member: Member) => {
   const name = [member.last_name, member.first_name].filter(Boolean).join(" ");
-  return name ? `${name} — ${member.email}` : member.email;
+  return name ? `${name} - ${member.email}` : member.email;
 };
 
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : "Ошибка запроса";
 
-export default function GroupsPage() {
-  const [groups, setGroups] = useState<Group[]>([]);
+export default function GroupsPage({ canManage, onMembershipChanged }: {
+  canManage: boolean;
+  onMembershipChanged: () => Promise<void>;
+}) {
+  const [groups, setGroups] = useState<Group[] | null>(null);
   const [options, setOptions] = useState<GroupOptions | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [name, setName] = useState("");
@@ -46,7 +49,7 @@ export default function GroupsPage() {
     const { signal } = controller;
     Promise.all([
       apiRequest<Group[]>("/api/groups", { signal }),
-      apiRequest<GroupOptions>("/api/groups/options", { signal }),
+      canManage ? apiRequest<GroupOptions>("/api/groups/options", { signal }) : null,
     ]).then(([availableGroups, availableOptions]) => {
       if (signal.aborted) return;
       setGroups(availableGroups);
@@ -55,7 +58,7 @@ export default function GroupsPage() {
       if (!signal.aborted) setError(errorMessage(failure));
     });
     return () => controller.abort();
-  }, []);
+  }, [canManage]);
 
   async function run(action: () => Promise<void>) {
     if (saving) return;
@@ -83,23 +86,24 @@ export default function GroupsPage() {
 
   const deleteGroup = (group: Group) => run(async () => {
     await apiRequest<Group>(`/api/groups/${group.id}`, { method: "DELETE" });
-    setGroups((current) => current.filter(({ id }) => id !== group.id));
+    setGroups((current) => current?.filter(({ id }) => id !== group.id) ?? null);
     setSelectedId((id) => id === group.id ? null : id);
+    void onMembershipChanged().catch(() => {});
   });
 
-  const selected = groups.find(({ id }) => id === selectedId);
+  const selected = groups?.find(({ id }) => id === selectedId);
 
   return (
     <div className="grid-2 groups-page">
       <div className="card">
         <h2>Группы</h2>
         {error && <p className="error" role="alert">{error}</p>}
-        <form className="row" onSubmit={(event) => { event.preventDefault(); void createGroup(); }}>
+        {canManage && <form className="row" onSubmit={(event) => { event.preventDefault(); void createGroup(); }}>
           <input aria-label="Название группы" placeholder="Название" value={name} onChange={(e) => setName(e.target.value)} />
           <input aria-label="Описание группы" placeholder="Описание" value={description} onChange={(e) => setDescription(e.target.value)} />
           <button className="primary" disabled={saving || !options || !name.trim()}>Создать группу</button>
-        </form>
-        {options ? (
+        </form>}
+        {groups ? (
           groups.length ? (
             <ul className="list">
               {groups.map((group) => (
@@ -113,7 +117,7 @@ export default function GroupsPage() {
                     <strong>{group.name}</strong>
                     {group.description && <span>{group.description}</span>}
                   </button>
-                  <button type="button" disabled={saving} onClick={() => void deleteGroup(group)}>Удалить</button>
+                  {canManage && <button type="button" disabled={saving} onClick={() => void deleteGroup(group)}>Удалить</button>}
                 </li>
               ))}
             </ul>
@@ -122,8 +126,8 @@ export default function GroupsPage() {
       </div>
 
       <div className="card">
-        {selected && options ? (
-          <GroupMembership key={selected.id} group={selected} options={options} />
+        {selected ? (
+          <GroupMembership key={selected.id} group={selected} options={options} onMembershipChanged={onMembershipChanged} />
         ) : (
           <>
             <h2>Участники</h2>
@@ -135,7 +139,11 @@ export default function GroupsPage() {
   );
 }
 
-function GroupMembership({ group, options }: { group: Group; options: GroupOptions }) {
+function GroupMembership({ group, options, onMembershipChanged }: {
+  group: Group;
+  options: GroupOptions | null;
+  onMembershipChanged: () => Promise<void>;
+}) {
   const [members, setMembers] = useState<GroupMember[] | null>(null);
   const [rules, setRules] = useState<GroupRules | null>(null);
   const [draft, setDraft] = useState<GroupRules | null>(null);
@@ -144,13 +152,14 @@ function GroupMembership({ group, options }: { group: Group; options: GroupOptio
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const endpoint = `/api/groups/${group.id}`;
+  const canManage = options !== null;
 
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
     Promise.all([
       apiRequest<GroupMember[]>(`${endpoint}/members`, { signal }),
-      apiRequest<GroupRules>(`${endpoint}/rules`, { signal }),
+      canManage ? apiRequest<GroupRules>(`${endpoint}/rules`, { signal }) : null,
     ]).then(([currentMembers, currentRules]) => {
       if (signal.aborted) return;
       setMembers(currentMembers);
@@ -160,7 +169,7 @@ function GroupMembership({ group, options }: { group: Group; options: GroupOptio
       if (!signal.aborted) setError(errorMessage(failure));
     });
     return () => controller.abort();
-  }, [endpoint]);
+  }, [endpoint, canManage]);
 
   async function run(action: () => Promise<void>) {
     if (saving) return;
@@ -179,10 +188,12 @@ function GroupMembership({ group, options }: { group: Group; options: GroupOptio
   const addMember = () => run(async () => {
     setMembers(await apiRequest<GroupMember[]>(`${endpoint}/members/${userId}`, { method: "POST" }));
     setUserId("");
+    void onMembershipChanged().catch(() => {});
   });
 
   const removeMember = (member: GroupMember) => run(async () => {
     setMembers(await apiRequest<GroupMember[]>(`${endpoint}/members/${member.id}`, { method: "DELETE" }));
+    void onMembershipChanged().catch(() => {});
   });
 
   function toggle(field: keyof GroupRules, id: number) {
@@ -202,9 +213,10 @@ function GroupMembership({ group, options }: { group: Group; options: GroupOptio
     setDraft(updated);
     setMembers(await apiRequest<GroupMember[]>(`${endpoint}/members`));
     setStatus("Правила сохранены.");
+    void onMembershipChanged().catch(() => {});
   });
 
-  if (!members || !rules || !draft) {
+  if (!members || (canManage && (!rules || !draft))) {
     return (
       <>
         <h2>Участники: {group.name}</h2>
@@ -213,8 +225,8 @@ function GroupMembership({ group, options }: { group: Group; options: GroupOptio
     );
   }
 
-  const candidates = options.users.filter((user) => !members.some((member) => member.id === user.id && member.manual));
-  const rulesChanged = (["department_ids", "position_ids"] as const).some((field) => (
+  const candidates = options?.users.filter((user) => !members.some((member) => member.id === user.id && member.manual)) ?? [];
+  const rulesChanged = rules && draft && (["department_ids", "position_ids"] as const).some((field) => (
     rules[field].length !== draft[field].length || draft[field].some((id) => !rules[field].includes(id))
   ));
 
@@ -222,7 +234,7 @@ function GroupMembership({ group, options }: { group: Group; options: GroupOptio
     <>
       <h2>Участники: {group.name}</h2>
       {error && <p className="error" role="alert">{error}</p>}
-      <form className="group-rules" onSubmit={(event) => { event.preventDefault(); void saveRules(); }}>
+      {options && draft && <form className="group-rules" onSubmit={(event) => { event.preventDefault(); void saveRules(); }}>
         <h3>Автоматический состав</h3>
         <p className="muted">Активный сотрудник попадает в группу, если подходит отдел или должность.</p>
         <div className="group-rule-options">
@@ -233,15 +245,15 @@ function GroupMembership({ group, options }: { group: Group; options: GroupOptio
           <button className="primary" disabled={saving || !rulesChanged}>Сохранить правила</button>
           {status && <span className="muted" role="status">{status}</span>}
         </div>
-      </form>
+      </form>}
 
-      <form className="row" onSubmit={(event) => { event.preventDefault(); void addMember(); }}>
+      {canManage && <form className="row" onSubmit={(event) => { event.preventDefault(); void addMember(); }}>
         <select aria-label="Коллега для ручного добавления" value={userId} disabled={saving} onChange={(event) => setUserId(event.target.value)}>
           <option value="">Выберите коллегу</option>
           {candidates.map((user) => <option key={user.id} value={user.id}>{memberLabel(user)}</option>)}
         </select>
         <button className="primary" disabled={saving || !userId}>Добавить вручную</button>
-      </form>
+      </form>}
 
       {members.length ? (
         <ul className="list group-member-list">
@@ -257,7 +269,7 @@ function GroupMembership({ group, options }: { group: Group; options: GroupOptio
                   ].filter(Boolean).join(" · ")}
                 </small>
               </span>
-              {member.manual && (
+              {canManage && member.manual && (
                 <button type="button" disabled={saving} onClick={() => void removeMember(member)}>
                   Снять ручное добавление
                 </button>

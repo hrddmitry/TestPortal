@@ -7,18 +7,10 @@ from sqlalchemy.orm import Session
 from backend.core.database import engine
 import backend.modules.access.models  # noqa: F401
 from backend.modules.auth.security import hash_password
-from backend.modules.roles.models import Permission, Role
+from backend.modules.permissions.models import section_assignments
+from backend.modules.permissions.sections import Level
 from backend.modules.users.models import User
 from backend.modules.users.schemas import UserCreate
-
-
-ADMIN_PERMISSIONS = {
-    "users.manage": "Управление сотрудниками",
-    "roles.manage": "Управление ролями",
-    "permissions.manage": "Управление правами",
-    "groups.manage": "Управление группами",
-    "access.manage": "Управление отделами и должностями",
-}
 
 
 def create_first_admin(db: Session, data: UserCreate) -> None:
@@ -26,26 +18,19 @@ def create_first_admin(db: Session, data: UserCreate) -> None:
     if db.scalar(select(User.id).limit(1)) is not None:
         raise SystemExit("Первичного администратора можно создать только в базе без пользователей.")
 
-    permissions = {
-        permission.code: permission
-        for permission in db.scalars(select(Permission).where(Permission.code.in_(ADMIN_PERMISSIONS)))
-    }
-    role = db.scalar(select(Role).where(Role.name == "Administrator"))
-    if role is None:
-        role = Role(name="Administrator")
-    for code, name in ADMIN_PERMISSIONS.items():
-        permission = permissions.get(code) or Permission(code=code, name=name)
-        if permission not in role.permissions:
-            role.permissions.append(permission)
-
-    db.add(User(
+    user = User(
         email=data.email,
         first_name=data.first_name,
         last_name=data.last_name,
         is_active=True,
         password_hash=hash_password(data.password),
-        roles=[role],
-    ))
+    )
+    db.add(user)
+    db.flush()
+    db.execute(section_assignments["users"].insert(), [
+        {"subject_id": user.id, "key": section, "value": Level.MANAGE}
+        for section in ("settings", "groups", "colleagues")
+    ])
 
 
 def main() -> None:

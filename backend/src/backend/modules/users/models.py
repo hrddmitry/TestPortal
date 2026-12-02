@@ -1,10 +1,9 @@
 from datetime import date, datetime
 
-from sqlalchemy import Date, DateTime, ForeignKey, String, Text, func
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy import Date, DateTime, ForeignKey, LargeBinary, String, Text, func
+from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.core.database import Base
-from backend.modules.roles.models import Permission, Role, user_permissions, user_roles
 
 
 class User(Base):
@@ -72,13 +71,9 @@ class User(Base):
     )
 
 
-User.roles = relationship(
-    Role,
-    secondary=user_roles,
-    back_populates="users",
-)
-User.permissions = relationship(
-    Permission,
-    secondary=user_permissions,
-    back_populates="users",
-)
+class UserAvatar(Base):
+    __tablename__ = "user_avatars"
+    __table_args__ = {"comment": "Загруженные аватары пользователей в формате JPEG"}
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    image: Mapped[bytes] = mapped_column(LargeBinary)

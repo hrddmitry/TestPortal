@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { apiRequest } from "../api";
-import type { User } from "../types";
+import type { Member, User } from "../types";
 
 const EMPTY = {
   email: "",
@@ -12,6 +12,36 @@ const EMPTY = {
   hired_at: "",
   password: "",
 };
+
+export function ColleaguesDirectory() {
+  const [colleagues, setColleagues] = useState<Member[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    apiRequest<Member[]>("/api/users/directory", { signal }).then((data) => {
+      if (!signal.aborted) setColleagues(data);
+    }).catch((failure: unknown) => {
+      if (!signal.aborted) setError(failure instanceof Error ? failure.message : "Ошибка запроса");
+    });
+    return () => controller.abort();
+  }, []);
+
+  return (
+    <div className="card">
+      {error ? <p className="error" role="alert">{error}</p> : colleagues === null ? (
+        <p className="muted" role="status">Загрузка коллег…</p>
+      ) : colleagues.length ? (
+        <ul className="list">
+          {colleagues.map(({ id, first_name, last_name, email }) => (
+            <li key={id}><strong>{[last_name, first_name].filter(Boolean).join(" ") || email}</strong>{last_name || first_name ? email : ""}</li>
+          ))}
+        </ul>
+      ) : <p className="muted">Список коллег пуст.</p>}
+    </div>
+  );
+}
 
 export default function UsersPage() {
   const [users, setUsers] = useState<User[]>([]);
@@ -91,7 +121,7 @@ export default function UsersPage() {
         <h2>Коллеги</h2>
         {error && <p className="error">{error}</p>}
         {info && <p className="muted">{info}</p>}
-        <p className={form.password.length > 0 && form.password.length < 8 ? "error" : "muted"}>Пароль нового пользователя — не менее 8 символов.</p>
+        <p className={form.password.length > 0 && form.password.length < 8 ? "error" : "muted"}>Пароль нового пользователя - не менее 8 символов.</p>
 
         <div className="profile-grid">
           <label className="profile-field">
@@ -152,7 +182,7 @@ export default function UsersPage() {
           {users.map((u) => (
             <li key={u.id} className={selected?.id === u.id ? "active" : ""}>
               <span className="grow" onClick={() => setSelected(u)}>
-                <strong>{fullName(u)}</strong> — {u.email}
+                <strong>{fullName(u)}</strong> - {u.email}
                 {u.is_active ? "" : " (неактивен)"}
               </span>
             </li>
@@ -179,32 +209,32 @@ export default function UsersPage() {
 
           <div className="profile-field">
             <span>Телефон</span>
-            <p>{selected.phone ?? "—"}</p>
+            <p>{selected.phone ?? "-"}</p>
           </div>
 
           <div className="profile-field">
             <span>Город</span>
-            <p>{selected.location ?? "—"}</p>
+            <p>{selected.location ?? "-"}</p>
           </div>
 
           <div className="profile-field">
             <span>Дата рождения</span>
-            <p>{selected.birthday ?? "—"}</p>
+            <p>{selected.birthday ?? "-"}</p>
           </div>
 
           <div className="profile-field">
             <span>Дата приёма</span>
-            <p>{selected.hired_at ?? "—"}</p>
+            <p>{selected.hired_at ?? "-"}</p>
           </div>
 
           <div className="profile-field profile-field-wide">
             <span>О себе</span>
-            <p>{selected.about ?? "—"}</p>
+            <p>{selected.about ?? "-"}</p>
           </div>
         </div>
 
         <h3>Смена пароля</h3>
-        <p className={newPassword.length > 0 && newPassword.length < 8 ? "error" : "muted"}>Новый пароль — не менее 8 символов.</p>
+        <p className={newPassword.length > 0 && newPassword.length < 8 ? "error" : "muted"}>Новый пароль - не менее 8 символов.</p>
 
         <div className="form-grid">
           <label className="field">

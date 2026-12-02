@@ -1,4 +1,4 @@
-:root { font-family: Montserrat, system-ui, sans-serif; color: #e4e4e8; background: #3f3f43; }
+:root { font-family: Montserrat, system-ui, sans-serif; color: #e4e4e8; background: #3f3f43; --panel-bg: #2a2d3a; }
 * { box-sizing: border-box; }
 body { margin: 0; }
 h1, h2, h3 { margin: 0 0 12px; }
@@ -13,18 +13,21 @@ button.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
 .card button.primary { background: #2563eb; }
 .login { min-height: 100vh; display: grid; place-items: center; }
 .login .card { width: 360px; display: grid; gap: 12px; }
-.shell { display: flex; min-height: 100vh; }
-.sidebar { width: 260px; background: #2a2d3a; padding: 16px 12px; overflow-y: auto; flex-shrink: 0; }
-.brand { font-weight: 800; font-size: 20px; padding: 8px 12px 16px; }
+.shell { --panel-gap: 14px; display: flex; gap: var(--panel-gap); min-height: 100vh; }
+.sidebar { width: 260px; background: var(--panel-bg); padding: 16px 12px; overflow-y: auto; flex-shrink: 0; }
+.brand { padding: 0 8px 10px; }
+.brand img { display: block; width: 100%; max-width: 216px; height: auto; }
 .nav-title { font-size: 12px; color: #8b8b92; padding: 14px 12px 4px; }
 .nav-item { display: block; width: 100%; text-align: left; border: 0; background: transparent; padding: 10px 12px; }
 .nav-item:hover { background: #343848; }
 .nav-item.active { background: #2b4a9c; color: #fff; }
 .nav-item.soon { color: #9a9aa2; }
-.content { flex: 1; min-width: 0; }
-.topbar { display: flex; justify-content: space-between; align-items: center; padding: 16px 24px; }
+.content { display: flex; flex: 1; flex-direction: column; min-width: 0; gap: var(--panel-gap); }
+.topbar,
+.content > main { background: var(--panel-bg); border-radius: 12px; }
+.topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 24px; }
 .topbar h1 { margin: 0; }
-main { padding: 0 24px 24px; }
+.content > main { flex: 1; padding: 16px 24px 24px; }
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .row { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
 .row input { flex: 1; min-width: 140px; }

@@ -7,9 +7,21 @@ from backend.modules.auth.permissions import require_permission
 from backend.modules.auth.security import hash_password
 from backend.modules.users import crud
 from backend.modules.users.models import User
-from backend.modules.users.schemas import SetPasswordRequest, UserCreate, UserRead
+from backend.modules.users.schemas import SetPasswordRequest, UserCreate, UserRead, UserSummary
 
 router = APIRouter(prefix="/api/users", tags=["users"])
+
+
+@router.get("/directory", response_model=list[UserSummary])
+def list_directory(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("colleagues.view")),
+):
+    return db.execute(
+        select(User.id, User.email, User.first_name, User.last_name)
+        .where(User.is_active.is_(True), User.deleted_at.is_(None))
+        .order_by(User.last_name, User.first_name, User.email)
+    ).all()
 
 
 @router.post("", response_model=UserRead, status_code=201)

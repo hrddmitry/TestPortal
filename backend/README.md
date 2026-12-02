@@ -1,6 +1,6 @@
 # Backend
 
-FastAPI-приложение находится в `src/backend`, миграции Alembic — в `migrations/`. Настройки загружаются из корневого файла `.env` репозитория; используйте корневой `.env.example`, а не создавайте backend/.env.
+FastAPI-приложение находится в `src/backend`, миграции Alembic - в `migrations/`. Настройки загружаются из корневого файла `.env` репозитория; используйте корневой `.env.example`, а не создавайте backend/.env.
 
 Из каталога `backend`:
 

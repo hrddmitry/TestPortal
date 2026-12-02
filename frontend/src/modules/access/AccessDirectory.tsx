@@ -70,7 +70,10 @@ function DirectoryMembers({ path }: { path: string }) {
   );
 }
 
-export default function AccessDirectory({ directory }: { directory: Directory }) {
+export default function AccessDirectory({ directory, onMembershipChanged }: {
+  directory: Directory;
+  onMembershipChanged: () => Promise<void>;
+}) {
   const path = `/api/access/${directory}`;
   const [entries, setEntries] = useState<Entry[] | null>(null);
   const [retry, setRetry] = useState(0);
@@ -163,13 +166,16 @@ export default function AccessDirectory({ directory }: { directory: Directory })
       setQuery("");
       setForm(null);
       setNotice(id === undefined ? "Запись добавлена." : "Изменения сохранены.");
+      if (Object.keys(addUsers).length || removeUsers.length) void onMembershipChanged().catch(() => {});
     } catch (failure) {
       if (failure instanceof ApiError && failure.message === "assignment_conflict") {
         setError("Назначения изменились. Закройте форму и откройте её снова.");
       } else {
         setError(failure instanceof ApiError && failure.status === 409
           ? "Это название уже занято, в том числе если запись была удалена."
-          : "Не удалось сохранить запись.");
+          : failure instanceof ApiError && failure.status === 403
+            ? failure.message
+            : "Не удалось сохранить запись.");
       }
     } finally {
       setBusy(false);
@@ -204,8 +210,9 @@ export default function AccessDirectory({ directory }: { directory: Directory })
       setEntries((current) => (current ?? []).filter(({ id }) => id !== entry.id));
       setDeleting(null);
       setNotice("Запись удалена.");
-    } catch {
-      setError("Не удалось удалить запись.");
+      void onMembershipChanged().catch(() => {});
+    } catch (failure) {
+      setError(failure instanceof ApiError && failure.status === 403 ? failure.message : "Не удалось удалить запись.");
     } finally {
       setBusy(false);
     }
@@ -343,7 +350,7 @@ export default function AccessDirectory({ directory }: { directory: Directory })
                         {entry.name}
                       </button>
                     </th>
-                    <td>{entry.description || "—"}</td>
+                    <td>{entry.description || "-"}</td>
                     <td>
                       {deleting?.id === entry.id ? (
                         <>

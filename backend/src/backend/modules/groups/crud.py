@@ -101,13 +101,30 @@ def list_group_members(db: Session, group_id: int) -> list[GroupMemberRead]:
     return [GroupMemberRead.model_validate(row) for row in rows]
 
 
-def list_user_group_names(db: Session, user_id: int) -> list[str]:
-    return sorted(db.scalars(
-        select(Group.name)
+def _user_group_statement(user_id: int):
+    return (
+        select(Group)
         .select_from(Group)
         .join(User, User.id == user_id)
         .where(Group.deleted_at.is_(None), User.deleted_at.is_(None), or_(*_membership_sources(Group.id)))
-    ))
+    )
+
+
+def list_user_group_names(db: Session, user_id: int) -> list[str]:
+    return sorted(db.scalars(_user_group_statement(user_id).with_only_columns(Group.name)))
+
+
+def list_user_group_ids(db: Session, user_id: int) -> list[int]:
+    return list(db.scalars(_user_group_statement(user_id).with_only_columns(Group.id)))
+
+
+def groups_for_directory_entries(db: Session, directory: str, ids: set[int]) -> set[int]:
+    table, field = (
+        (group_departments, group_departments.c.department_id)
+        if directory == "departments"
+        else (group_positions, group_positions.c.position_id)
+    )
+    return set(db.scalars(select(Group.id).join(table).where(Group.deleted_at.is_(None), field.in_(ids))))
 
 
 def list_group_options(db: Session) -> GroupOptions:

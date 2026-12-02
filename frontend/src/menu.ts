@@ -41,16 +41,13 @@ export const MENU: MenuSection[] = [
   },
   {
     title: "Управление",
-    items: [
-      { key: "groups", label: "Группы", ready: true },
-      { key: "events", label: "Лог событий" },
-    ],
+    items: [{ key: "events", label: "Лог событий" }],
   },
   { title: "Оценка", items: [] },
 ];
 
 export const SETTINGS_ITEM: MenuItem = {
   key: "settings",
-  label: "Настройки",
+  label: "Настройки портала",
   ready: true,
 };

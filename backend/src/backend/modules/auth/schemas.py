@@ -2,6 +2,8 @@ from datetime import date
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
+from backend.modules.permissions.sections import Level
+
 
 class LoginRequest(BaseModel):
     email: EmailStr
@@ -34,10 +36,12 @@ class ProfileRead(BaseModel):
     phone: str | None
     about: str | None
     hired_at: date | None
+    department: str | None
+    position: str | None
     is_active: bool
-    roles: list[str]
     permissions: list[str]
     permission_names: list[str]
+    section_access: dict[str, Level]
     groups: list[str]
 
 

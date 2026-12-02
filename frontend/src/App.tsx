@@ -8,11 +8,11 @@ import {
 import { MENU, SETTINGS_ITEM } from "./menu";
 import type { MenuItem } from "./menu";
 import type { LoginResponse, Profile } from "./types";
+import kingstoreLogo from "./assets/kingstore-logo.png";
 import ComingSoon from "./pages/ComingSoon";
-import GroupsPage from "./pages/GroupsPage";
 import ProfilePage from "./pages/ProfilePage";
 import SettingsPage from "./pages/SettingsPage";
-import UsersPage from "./pages/UsersPage";
+import UsersPage, { ColleaguesDirectory } from "./pages/UsersPage";
 
 const PAGE_KEY = "testportal_page";
 
@@ -25,7 +25,7 @@ export default function App() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [modules, setModules] = useState<{ groups?: boolean; access?: boolean }>({});
   const [selectedPage, setPageState] = useState(
-    () => sessionStorage.getItem(PAGE_KEY) ?? "groups",
+    () => sessionStorage.getItem(PAGE_KEY) ?? "profile",
   );
 
   useEffect(() => {
@@ -83,7 +83,7 @@ export default function App() {
     sessionStorage.removeItem(PAGE_KEY);
     setProfile(null);
     setPassword("");
-    setPageState("groups");
+    setPageState("profile");
   }
 
   async function refreshProfile() {
@@ -92,6 +92,14 @@ export default function App() {
     const updated = await apiRequest<Profile>("/api/auth/me");
     if (getAccessToken() === token) setProfile(updated);
   }
+
+  useEffect(() => {
+    function refreshOnFocus() {
+      void refreshProfile().catch(() => {});
+    }
+    window.addEventListener("focus", refreshOnFocus);
+    return () => window.removeEventListener("focus", refreshOnFocus);
+  }, []);
 
   if (restoring) {
     return (
@@ -123,22 +131,17 @@ export default function App() {
     );
   }
 
-  const canManageRoles = profile.permissions.includes("roles.manage");
-  const canManagePermissions = profile.permissions.includes("permissions.manage");
+  const canOpenSettings = profile.permissions.includes("permissions.manage");
   const canManageUsers = profile.permissions.includes("users.manage");
   const canManageAccess = modules.access === true && profile.permissions.includes("access.manage");
-  const canOpenSettings = canManageRoles || canManagePermissions || canManageAccess;
+  const canViewGroups = modules.groups === true && profile.section_access.groups > 0;
+  const canManageGroups = profile.permissions.includes("groups.manage");
   const menu = MENU.map((section) => ({
     ...section,
-    items: section.items.filter((item) => item.key !== "groups" || modules.groups),
-  }));
-  const page = (selectedPage === "groups" && !modules.groups)
-    || (selectedPage === "settings" && !canOpenSettings)
-    ? "profile"
-    : selectedPage;
-  const displayName =
-    [profile.first_name, profile.last_name].filter(Boolean).join(" ") || profile.email;
-  const allItems: MenuItem[] = [...menu.flatMap((s) => s.items), SETTINGS_ITEM];
+    items: section.items.filter((item) => profile.section_access[item.key] > 0),
+  })).filter((section) => section.items.length > 0);
+  const allItems: MenuItem[] = [...menu.flatMap((s) => s.items), ...(canOpenSettings ? [SETTINGS_ITEM] : [])];
+  const page = allItems.some(({ key }) => key === selectedPage) ? selectedPage : "profile";
   const current = allItems.find((i) => i.key === page);
   const title = page === "profile" ? "Профиль" : current?.label;
 
@@ -146,16 +149,13 @@ export default function App() {
     if (page === "profile" && profile) {
       return <ProfilePage profile={profile} onUpdated={setProfile} />;
     }
-    if (page === "groups") return <GroupsPage />;
-    if (page === "colleagues") return <UsersPage />;
+    if (page === "colleagues") return canManageUsers ? <UsersPage /> : <ColleaguesDirectory />;
     if (page === "settings" && canOpenSettings && profile) {
       return (
         <SettingsPage
-          canManageRoles={canManageRoles}
-          canManagePermissions={canManagePermissions}
-          canManageUsers={canManageUsers}
           canManageAccess={canManageAccess}
-          currentUserId={profile.id}
+          canViewGroups={canViewGroups}
+          canManageGroups={canManageGroups}
           onProfileChanged={refreshProfile}
         />
       );
@@ -176,9 +176,11 @@ export default function App() {
   }
 
   return (
-    <div className={`shell${page === "settings" ? " settings-shell" : ""}`}>
+    <div className={`shell${page === "settings" ? " settings-shell" : page === "profile" ? " profile-shell" : ""}`}>
       <aside className="sidebar">
-        <div className="brand">TestPortal</div>
+        <div className="brand">
+          <img src={kingstoreLogo} alt="Kingstore" width="216" height="72" />
+        </div>
         {menu.map((section, index) => (
           <div key={section.title ?? index}>
             {section.title && <div className="nav-title">{section.title}</div>}
@@ -197,7 +199,7 @@ export default function App() {
         <header className="topbar">
           <h1>{title}</h1>
           <div className="row" style={{ margin: 0 }}>
-            <button onClick={() => setPage("profile")}>{displayName}</button>
+            <button onClick={() => setPage("profile")}>Мой профиль</button>
             <button onClick={logout}>Выйти</button>
           </div>
         </header>
