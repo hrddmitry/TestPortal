@@ -1,16 +1,13 @@
-from collections.abc import Callable
 from dataclasses import dataclass
 
 from sqlalchemy import literal, select, union_all
 from sqlalchemy.orm import Session
 
 from backend.modules.access.models import Department, Position
+from backend.modules.groups.crud import list_user_group_ids
 from backend.modules.permissions.models import Permission, Scope, section_assignments
 from backend.modules.permissions.sections import BUILTIN_NAMES, SECTIONS, Level, extra_section
 from backend.modules.users.models import User
-
-UserGroupIds = Callable[[Session, int], list[int]]
-
 
 @dataclass
 class SectionAccess:
@@ -19,8 +16,8 @@ class SectionAccess:
     names: set[str]
 
 
-def resolve_access(db: Session, user: User, group_ids: UserGroupIds | None) -> SectionAccess:
-    rules, personal, capabilities, defaults = _user_rules(db, user, group_ids)
+def resolve_access(db: Session, user: User, *, include_inactive_groups: bool = False) -> SectionAccess:
+    rules, personal, capabilities, defaults = _user_rules(db, user, include_inactive_groups=include_inactive_groups)
     codes = {code for code, enabled in (defaults | capabilities).items() if enabled}
     levels = {}
     for section in SECTIONS:
@@ -78,7 +75,7 @@ def _apply_code(codes: set[str], code: str, enabled: bool) -> None:
         codes.discard(code)
 
 
-def _user_rules(db: Session, user: User, group_ids: UserGroupIds | None):
+def _user_rules(db: Session, user: User, *, include_inactive_groups: bool):
     direct = section_assignments["users"]
     queries = [
         select(direct.c.key, direct.c.value, literal("users"), direct.c.scope)
@@ -95,7 +92,7 @@ def _user_rules(db: Session, user: User, group_ids: UserGroupIds | None):
                 .join(model, model.id == table.c.subject_id)
                 .where(table.c.subject_id == subject_id, model.deleted_at.is_(None))
             )
-    if group_ids is not None and (ids := group_ids(db, user.id)):
+    if ids := list_user_group_ids(db, user.id, include_inactive=include_inactive_groups):
         table = section_assignments["groups"]
         queries.append(
             select(table.c.key, table.c.value, literal("groups"), literal(Scope.ASSIGNMENT))

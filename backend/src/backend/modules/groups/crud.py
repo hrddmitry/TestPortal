@@ -1,6 +1,6 @@
 ﻿from datetime import datetime, timezone
 
-from sqlalchemy import and_, delete, or_, select
+from sqlalchemy import and_, delete, or_, select, true
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -67,10 +67,11 @@ def remove_member(db: Session, group_id: int, user_id: int) -> None:
     db.commit()
 
 
-def _membership_sources(group_id):
+def _membership_sources(group_id, *, include_inactive: bool = False):
+    active = true() if include_inactive else User.is_active.is_(True)
     manual = select(1).where(group_members.c.group_id == group_id, group_members.c.user_id == User.id).exists()
     via_department = and_(
-        User.is_active.is_(True),
+        active,
         select(1).select_from(group_departments.join(Department)).where(
             group_departments.c.group_id == group_id,
             group_departments.c.department_id == User.department_id,
@@ -78,7 +79,7 @@ def _membership_sources(group_id):
         ).exists(),
     )
     via_position = and_(
-        User.is_active.is_(True),
+        active,
         select(1).select_from(group_positions.join(Position)).where(
             group_positions.c.group_id == group_id,
             group_positions.c.position_id == User.position_id,
@@ -101,12 +102,12 @@ def list_group_members(db: Session, group_id: int) -> list[GroupMemberRead]:
     return [GroupMemberRead.model_validate(row) for row in rows]
 
 
-def _user_group_statement(user_id: int):
+def _user_group_statement(user_id: int, *, include_inactive: bool = False):
     return (
         select(Group)
         .select_from(Group)
         .join(User, User.id == user_id)
-        .where(Group.deleted_at.is_(None), User.deleted_at.is_(None), or_(*_membership_sources(Group.id)))
+        .where(Group.deleted_at.is_(None), User.deleted_at.is_(None), or_(*_membership_sources(Group.id, include_inactive=include_inactive)))
     )
 
 
@@ -114,8 +115,9 @@ def list_user_group_names(db: Session, user_id: int) -> list[str]:
     return sorted(db.scalars(_user_group_statement(user_id).with_only_columns(Group.name)))
 
 
-def list_user_group_ids(db: Session, user_id: int) -> list[int]:
-    return list(db.scalars(_user_group_statement(user_id).with_only_columns(Group.id)))
+def list_user_group_ids(db: Session, user_id: int, *, include_inactive: bool = False) -> list[int]:
+    statement = _user_group_statement(user_id, include_inactive=include_inactive)
+    return list(db.scalars(statement.with_only_columns(Group.id)))
 
 
 def groups_for_directory_entries(db: Session, directory: str, ids: set[int]) -> set[int]:

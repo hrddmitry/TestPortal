@@ -55,6 +55,7 @@ def health(db: DbSession) -> dict[str, str]:
 # Эти модули обеспечивают идентификацию и управление доступом портала.
 for module_path in (
     "backend.modules.auth.router",
+    "backend.modules.groups.router",
     "backend.modules.permissions.assignments",
     "backend.modules.users.router",
 ):
@@ -63,7 +64,6 @@ for module_path in (
 # Бизнес-модули отключаются независимо. Ошибка необязательного модуля
 # записывается в журнал и не мешает запуску остальной части портала.
 OPTIONAL_MODULES = (
-    ("groups", settings.enable_groups_module, "backend.modules.groups.router"),
     ("access", settings.enable_access_module, "backend.modules.access.router"),
 )
 
@@ -75,11 +75,7 @@ for module_name, enabled, module_path in OPTIONAL_MODULES:
         continue
 
     try:
-        module = importlib.import_module(module_path)
-        if hasattr(module, "register_routes"):
-            module.register_routes(app)
-        else:
-            app.include_router(module.router)
+        app.include_router(importlib.import_module(module_path).router)
     except Exception:
         app.state.optional_modules[module_name] = "unavailable"
         logger.exception(
@@ -93,7 +89,7 @@ for module_name, enabled, module_path in OPTIONAL_MODULES:
 
 @app.get("/api/modules")
 def available_modules() -> dict[str, bool]:
-    return {
+    return {"groups": True} | {
         name: state == "enabled"
         for name, state in app.state.optional_modules.items()
     }

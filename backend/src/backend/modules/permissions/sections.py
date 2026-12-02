@@ -22,7 +22,7 @@ class Section:
 
 SECTIONS = (
     Section("site", "Наш сайт"),
-    Section("colleagues", "Коллеги", Level.DENY, ("users.manage",)),
+    Section("colleagues", "Коллеги", Level.VIEW, ("users.manage",)),
     Section("heroes", "Герои"),
     Section("achievements", "Достижения"),
     Section("store", "Магазин"),

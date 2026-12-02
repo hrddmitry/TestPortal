@@ -34,6 +34,11 @@ button.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
 .list { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
 .list li { display: flex; gap: 8px; align-items: center; padding: 8px 10px; border-radius: 10px; background: #20222d; }
 .list li.active { outline: 1px solid #2563eb; }
+.colleagues-layout { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+.colleagues-layout .list { margin-top: 12px; }
+.colleagues-layout .list button { overflow-wrap: anywhere; text-align: left; }
+.colleagues-layout summary { cursor: pointer; margin-bottom: 12px; }
+.colleague-avatar { border-radius: 50%; object-fit: cover; }
 .grow { flex: 1; cursor: pointer; }
 .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
 .tab.active { background: #2b4a9c; border-color: #2b4a9c; color: #fff; }

@@ -23,14 +23,14 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [restoring, setRestoring] = useState(() => getAccessToken() !== null);
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [modules, setModules] = useState<{ groups?: boolean; access?: boolean }>({});
+  const [modules, setModules] = useState<{ access?: boolean }>({});
   const [selectedPage, setPageState] = useState(
     () => sessionStorage.getItem(PAGE_KEY) ?? "profile",
   );
 
   useEffect(() => {
     const controller = new AbortController();
-    apiRequest<{ groups?: boolean; access?: boolean }>("/api/modules", {
+    apiRequest<{ access?: boolean }>("/api/modules", {
       signal: controller.signal,
     }).then(setModules).catch(() => {});
     return () => controller.abort();
@@ -134,7 +134,7 @@ export default function App() {
   const canOpenSettings = profile.permissions.includes("permissions.manage");
   const canManageUsers = profile.permissions.includes("users.manage");
   const canManageAccess = modules.access === true && profile.permissions.includes("access.manage");
-  const canViewGroups = modules.groups === true && profile.section_access.groups > 0;
+  const canViewGroups = profile.section_access.groups > 0;
   const canManageGroups = profile.permissions.includes("groups.manage");
   const menu = MENU.map((section) => ({
     ...section,

@@ -2,260 +2,337 @@ import { useEffect, useState } from "react";
 import { apiRequest } from "../api";
 import type { Member, User } from "../types";
 
-const EMPTY = {
-  email: "",
-  first_name: "",
-  last_name: "",
-  phone: "",
-  location: "",
-  birthday: "",
-  hired_at: "",
-  password: "",
+type ColleagueProfile = Member & {
+  avatar: string | null;
+  location: string | null;
+  about: string | null;
+  hired_at: string | null;
+  department: string | null;
+  position: string | null;
 };
 
-export function ColleaguesDirectory() {
-  const [colleagues, setColleagues] = useState<Member[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+type EditableUser = User & { can_edit: true };
+type ManagedUser = EditableUser | (ColleagueProfile & { can_edit: false });
 
+const nameOf = (user: Member) =>
+  [user.last_name, user.first_name].filter(Boolean).join(" ") || user.email;
+
+const errorMessage = (failure: unknown) =>
+  failure instanceof Error ? failure.message : "Ошибка запроса";
+
+function useRecord<T>(path: string) {
+  const [record, setRecord] = useState<T | null>(null);
+  const [error, setError] = useState("");
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    apiRequest<Member[]>("/api/users/directory", { signal }).then((data) => {
-      if (!signal.aborted) setColleagues(data);
+    apiRequest<T>(path, { signal }).then((data) => {
+      if (!signal.aborted) setRecord(data);
     }).catch((failure: unknown) => {
-      if (!signal.aborted) setError(failure instanceof Error ? failure.message : "Ошибка запроса");
+      if (!signal.aborted) setError(errorMessage(failure));
     });
     return () => controller.abort();
-  }, []);
+  }, [path]);
+  return { record, error };
+}
+
+function ColleagueList({ users, selected, onSelect }: {
+  users: Member[];
+  selected: number | null;
+  onSelect: (id: number) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const terms = query.toLocaleLowerCase("ru").trim().split(/\s+/);
+  const matches = users.filter((user) => {
+    const nameAndEmail = `${nameOf(user)} ${user.email}`.toLocaleLowerCase("ru");
+    return terms.every((term) => nameAndEmail.includes(term));
+  });
 
   return (
-    <div className="card">
-      {error ? <p className="error" role="alert">{error}</p> : colleagues === null ? (
-        <p className="muted" role="status">Загрузка коллег…</p>
-      ) : colleagues.length ? (
+    <>
+      <label className="profile-field">
+        <span>Поиск коллег</span>
+        <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} />
+      </label>
+      {matches.length ? (
         <ul className="list">
-          {colleagues.map(({ id, first_name, last_name, email }) => (
-            <li key={id}><strong>{[last_name, first_name].filter(Boolean).join(" ") || email}</strong>{last_name || first_name ? email : ""}</li>
+          {matches.map((user) => (
+            <li key={user.id} className={selected === user.id ? "active" : ""}>
+              <button type="button" className="grow" aria-pressed={selected === user.id} onClick={() => onSelect(user.id)}>
+                <strong>{nameOf(user)}</strong>
+                {nameOf(user) !== user.email ? ` - ${user.email}` : ""}
+                {"is_active" in user && !user.is_active ? " (неактивен)" : ""}
+              </button>
+            </li>
           ))}
         </ul>
-      ) : <p className="muted">Список коллег пуст.</p>}
+      ) : <p className="muted">{query.trim() ? "Никого не нашли." : "Список коллег пуст."}</p>}
+    </>
+  );
+}
+
+function ProfileDetails({ fields }: { fields: [string, string | null][] }) {
+  return (
+    <dl className="profile-grid">
+      {fields.map(([label, value]) => (
+        <div className="profile-field" key={label}>
+          <dt>{label}</dt>
+          <dd style={{ margin: 0 }}>{value || "-"}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function ReadOnlyProfile({ id }: { id: number }) {
+  const { record: profile, error } = useRecord<ColleagueProfile>(`/api/users/directory/${id}`);
+  if (error) return <p className="error" role="alert">{error}</p>;
+  if (!profile) return <p className="muted" role="status">Загрузка профиля…</p>;
+  return <ColleagueProfileDetails profile={profile} />;
+}
+
+function ColleagueProfileDetails({ profile }: { profile: ColleagueProfile }) {
+  return (
+    <>
+      {profile.avatar && <img className="colleague-avatar" src={profile.avatar} alt="" width="80" height="80" />}
+      <h2>{nameOf(profile)}</h2>
+      <ProfileDetails fields={[
+        ["Email", profile.email],
+        ["Город", profile.location],
+        ["Отдел", profile.department],
+        ["Должность", profile.position],
+        ["В компании с", profile.hired_at],
+        ["О себе", profile.about],
+      ]} />
+    </>
+  );
+}
+
+export function ColleaguesDirectory() {
+  const { record: colleagues, error } = useRecord<Member[]>("/api/users/directory");
+  const [selected, setSelected] = useState<number | null>(null);
+  return (
+    <div className="grid-2 colleagues-layout">
+      <div className="card">
+        {error ? <p className="error" role="alert">{error}</p> : colleagues === null ? (
+          <p className="muted" role="status">Загрузка коллег…</p>
+        ) : <ColleagueList users={colleagues} selected={selected} onSelect={setSelected} />}
+      </div>
+      <div className="card">
+        {selected === null ? <p className="muted">Выберите коллегу слева.</p> : (
+          <ReadOnlyProfile key={selected} id={selected} />
+        )}
+      </div>
     </div>
   );
 }
 
-export default function UsersPage() {
-  const [users, setUsers] = useState<User[]>([]);
-  const [selected, setSelected] = useState<User | null>(null);
-  const [form, setForm] = useState(EMPTY);
-  const [newPassword, setNewPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [info, setInfo] = useState<string | null>(null);
+const EMPTY_FIELDS = {
+  last_name: "",
+  first_name: "",
+  phone: "",
+  location: "",
+  birthday: "",
+  hired_at: "",
+  about: "",
+};
 
-  async function run(action: () => Promise<void>) {
-    setError(null);
-    setInfo(null);
+const PROFILE_FIELDS: { key: keyof typeof EMPTY_FIELDS; label: string; type?: string }[] = [
+  { key: "last_name", label: "Фамилия" },
+  { key: "first_name", label: "Имя" },
+  { key: "phone", label: "Телефон", type: "tel" },
+  { key: "location", label: "Город" },
+  { key: "birthday", label: "Дата рождения", type: "date" },
+  { key: "hired_at", label: "Дата приёма", type: "date" },
+  { key: "about", label: "О себе" },
+];
+
+function AccountFields({ fields, onChange }: {
+  fields: typeof EMPTY_FIELDS;
+  onChange: (field: keyof typeof EMPTY_FIELDS, value: string) => void;
+}) {
+  return PROFILE_FIELDS.map(({ key, label, type }) => (
+    <label key={key} className={key === "about" ? "profile-field profile-field-wide" : "profile-field"}>
+      <span>{label}</span>
+      {key === "about" ? (
+        <textarea value={fields[key]} onChange={(event) => onChange(key, event.target.value)} />
+      ) : <input type={type ?? "text"} value={fields[key]} onChange={(event) => onChange(key, event.target.value)} />}
+    </label>
+  ));
+}
+
+function accountPayload(fields: typeof EMPTY_FIELDS) {
+  return {
+    ...fields,
+    phone: fields.phone || null,
+    location: fields.location || null,
+    birthday: fields.birthday || null,
+    hired_at: fields.hired_at || null,
+    about: fields.about || null,
+  };
+}
+
+function accountFields(user: User) {
+  return {
+    last_name: user.last_name ?? "",
+    first_name: user.first_name ?? "",
+    phone: user.phone ?? "",
+    location: user.location ?? "",
+    birthday: user.birthday ?? "",
+    hired_at: user.hired_at ?? "",
+    about: user.about ?? "",
+  };
+}
+
+function CreateAccount({ onCreated }: { onCreated: (user: User) => void }) {
+  const [fields, setFields] = useState(EMPTY_FIELDS);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function create() {
+    setError("");
+    setMessage("");
+    setBusy(true);
     try {
-      await action();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Ошибка запроса");
+      const created = await apiRequest<User>("/api/users", {
+        method: "POST",
+        body: JSON.stringify({ ...accountPayload(fields), email, password }),
+      });
+      setFields(EMPTY_FIELDS);
+      setEmail("");
+      setPassword("");
+      setMessage(`Пользователь ${created.email} создан.`);
+      onCreated(created);
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(false);
     }
   }
 
-  async function loadUsers() {
-    setUsers(await apiRequest<User[]>("/api/users"));
+  return (
+    <form className="profile-grid" onSubmit={(event) => { event.preventDefault(); void create(); }}>
+      <label className="profile-field">
+        <span>Email</span>
+        <input required type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
+      </label>
+      <label className="profile-field">
+        <span>Пароль</span>
+        <input required type="password" autoComplete="new-password" minLength={8} placeholder="Не менее 8 символов"
+          value={password} onChange={(event) => setPassword(event.target.value)} />
+      </label>
+      <AccountFields fields={fields} onChange={(field, value) => setFields((current) => ({ ...current, [field]: value }))} />
+      <button className="primary" disabled={busy || !fields.first_name.trim() || !fields.last_name.trim()}>
+        Создать пользователя
+      </button>
+      {error && <p className="error" role="alert">{error}</p>}
+      {message && <p role="status">{message}</p>}
+    </form>
+  );
+}
+
+function AccountEditor({ user, onUpdated }: { user: User; onUpdated: (user: User) => void }) {
+  const [fields, setFields] = useState(() => accountFields(user));
+  const [password, setPassword] = useState("");
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const original = accountFields(user);
+  const changes = Object.fromEntries(PROFILE_FIELDS
+    .filter(({ key }) => fields[key] !== original[key])
+    .map(({ key }) => [key, fields[key] || null]));
+
+  async function save(changePassword: boolean) {
+    setError("");
+    setMessage("");
+    setBusy(true);
+    try {
+      if (changePassword) {
+        await apiRequest(`/api/users/${user.id}/password`, {
+          method: "PUT", body: JSON.stringify({ password }),
+        });
+        setPassword("");
+        setMessage("Пароль обновлён.");
+      } else {
+        const updated = await apiRequest<User>(`/api/users/${user.id}`, {
+          method: "PATCH", body: JSON.stringify(changes),
+        });
+        onUpdated(updated);
+        setMessage("Данные сотрудника сохранены.");
+      }
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
   }
 
-  useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    apiRequest<User[]>("/api/users", { signal })
-      .then((list) => {
-        if (!signal.aborted) setUsers(list);
-      })
-      .catch((e: unknown) => {
-        if (!signal.aborted) setError(e instanceof Error ? e.message : "Ошибка запроса");
-      });
-    return () => controller.abort();
-  }, []);
+  return (
+    <>
+      <form className="profile-grid" onSubmit={(event) => { event.preventDefault(); void save(false); }}>
+        <AccountFields fields={fields} onChange={(field, value) => setFields((current) => ({ ...current, [field]: value }))} />
+        <button className="primary" disabled={busy || Object.keys(changes).length === 0}>Сохранить данные</button>
+      </form>
+      <form className="form-grid" onSubmit={(event) => { event.preventDefault(); void save(true); }}>
+        <label className="field">
+          <span>Новый пароль</span>
+          <input required type="password" autoComplete="new-password" minLength={8} placeholder="Не менее 8 символов"
+            value={password} onChange={(event) => setPassword(event.target.value)} />
+        </label>
+        <button className="primary" disabled={busy}>Сбросить пароль</button>
+      </form>
+      {error && <p className="error" role="alert">{error}</p>}
+      {message && <p role="status">{message}</p>}
+    </>
+  );
+}
 
-  const set = (field: keyof typeof EMPTY) => (e: { target: { value: string } }) =>
-    setForm({ ...form, [field]: e.target.value });
-
-  const createUser = () =>
-    run(async () => {
-      const created = await apiRequest<User>("/api/users", {
-        method: "POST",
-        body: JSON.stringify({
-          email: form.email,
-          first_name: form.first_name,
-          last_name: form.last_name,
-          phone: form.phone || null,
-          location: form.location || null,
-          birthday: form.birthday || null,
-          hired_at: form.hired_at || null,
-          password: form.password,
-        }),
-      });
-      setForm(EMPTY);
-      setInfo(`Пользователь ${created.email} создан`);
-      await loadUsers();
-    });
-
-  const changePassword = () =>
-    run(async () => {
-      if (!selected) return;
-      await apiRequest(`/api/users/${selected.id}/password`, {
-        method: "PUT",
-        body: JSON.stringify({ password: newPassword }),
-      });
-      setNewPassword("");
-      setInfo("Пароль обновлён");
-    });
-
-  const fullName = (u: User) =>
-    [u.last_name, u.first_name].filter(Boolean).join(" ") || u.email;
+function ManagedProfile({ id, onUpdated }: { id: number; onUpdated: (user: User) => void }) {
+  const { record: user, error } = useRecord<ManagedUser>(`/api/users/${id}`);
+  const [updated, setUpdated] = useState<User | null>(null);
+  if (error) return <p className="error" role="alert">{error}</p>;
+  if (!user) return <p className="muted" role="status">Загрузка профиля…</p>;
+  if (!user.can_edit) return <ColleagueProfileDetails profile={user} />;
 
   return (
-    <div className="grid-2">
+    <>
+      <h2>{nameOf(updated ?? user)}</h2>
+      <p>{user.email}</p>
+      <AccountEditor user={updated ?? user} onUpdated={(account) => { setUpdated(account); onUpdated(account); }} />
+    </>
+  );
+}
+
+export default function UsersPage() {
+  const { record: users, error } = useRecord<User[]>("/api/users");
+  const [selected, setSelected] = useState<number | null>(null);
+  const [savedUsers, setSavedUsers] = useState<Record<number, User>>({});
+
+  function trackUser(user: User) {
+    setSavedUsers((current) => ({ ...current, [user.id]: user }));
+  }
+
+  const saved = Object.values(savedUsers);
+  const original = (users ?? []).filter(({ id }) => !(id in savedUsers));
+  const colleagues = [...original, ...saved].sort((a, b) => nameOf(a).localeCompare(nameOf(b), "ru"));
+
+  return (
+    <div className="grid-2 colleagues-layout">
       <div className="card">
-        <h2>Коллеги</h2>
-        {error && <p className="error">{error}</p>}
-        {info && <p className="muted">{info}</p>}
-        <p className={form.password.length > 0 && form.password.length < 8 ? "error" : "muted"}>Пароль нового пользователя - не менее 8 символов.</p>
-
-        <div className="profile-grid">
-          <label className="profile-field">
-            <span>Email</span>
-            <input placeholder="Email" value={form.email} onChange={set("email")} />
-          </label>
-
-          <label className="profile-field">
-            <span>Фамилия</span>
-            <input placeholder="Фамилия" value={form.last_name} onChange={set("last_name")} />
-          </label>
-
-          <label className="profile-field">
-            <span>Имя</span>
-            <input placeholder="Имя" value={form.first_name} onChange={set("first_name")} />
-          </label>
-
-          <label className="profile-field">
-            <span>Телефон</span>
-            <input placeholder="Телефон" value={form.phone} onChange={set("phone")} />
-          </label>
-
-          <label className="profile-field">
-            <span>Город</span>
-            <input placeholder="Город" value={form.location} onChange={set("location")} />
-          </label>
-
-          <label className="profile-field">
-            <span>Дата рождения</span>
-            <input type="date" value={form.birthday} onChange={set("birthday")} />
-          </label>
-
-          <label className="profile-field">
-            <span>Дата приёма</span>
-            <input type="date" value={form.hired_at} onChange={set("hired_at")} />
-          </label>
-
-          <label className="profile-field">
-            <span>Пароль</span>
-            <input
-              type="password"
-              placeholder="Пароль (мин. 8 символов)"
-              value={form.password}
-              onChange={set("password")}
-            />
-          </label>
-
-          <button
-            className="primary"
-            disabled={!form.email.trim() || !form.first_name.trim() || !form.last_name.trim() || form.password.length < 8}
-            onClick={createUser}
-          >
-            Создать пользователя
-          </button>
-        </div>
-
-        <ul className="list">
-          {users.map((u) => (
-            <li key={u.id} className={selected?.id === u.id ? "active" : ""}>
-              <span className="grow" onClick={() => setSelected(u)}>
-                <strong>{fullName(u)}</strong> - {u.email}
-                {u.is_active ? "" : " (неактивен)"}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <details>
+          <summary>Добавить сотрудника</summary>
+          <CreateAccount onCreated={(user) => { trackUser(user); setSelected(user.id); }} />
+        </details>
+        {error ? <p className="error" role="alert">{error}</p> : users === null ? (
+          <p className="muted" role="status">Загрузка коллег…</p>
+        ) : <ColleagueList users={colleagues} selected={selected} onSelect={setSelected} />}
       </div>
-
       <div className="card">
-        <h2>Профиль</h2>
-        {!selected ? (
-          <p className="muted">Выберите пользователя слева.</p>
-        ) : (
-          <>
-            <div className="profile-head">
-          <p><strong>{fullName(selected)}</strong></p>
-          <p className="muted">ID: {selected.id}</p>
-        </div>
-
-        <div className="profile-grid">
-          <div className="profile-field">
-            <span>Email</span>
-            <p>{selected.email}</p>
-          </div>
-
-          <div className="profile-field">
-            <span>Телефон</span>
-            <p>{selected.phone ?? "-"}</p>
-          </div>
-
-          <div className="profile-field">
-            <span>Город</span>
-            <p>{selected.location ?? "-"}</p>
-          </div>
-
-          <div className="profile-field">
-            <span>Дата рождения</span>
-            <p>{selected.birthday ?? "-"}</p>
-          </div>
-
-          <div className="profile-field">
-            <span>Дата приёма</span>
-            <p>{selected.hired_at ?? "-"}</p>
-          </div>
-
-          <div className="profile-field profile-field-wide">
-            <span>О себе</span>
-            <p>{selected.about ?? "-"}</p>
-          </div>
-        </div>
-
-        <h3>Смена пароля</h3>
-        <p className={newPassword.length > 0 && newPassword.length < 8 ? "error" : "muted"}>Новый пароль - не менее 8 символов.</p>
-
-        <div className="form-grid">
-          <label className="field">
-            <span>Новый пароль</span>
-            <input
-              type="password"
-              placeholder="Новый пароль (мин. 8 символов)"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-            />
-          </label>
-
-          <button
-            className="primary"
-            disabled={newPassword.length < 8}
-            onClick={changePassword}
-          >
-            Сменить пароль
-          </button>
-        </div>
-          </>
+        {selected === null ? <p className="muted">Выберите коллегу слева.</p> : (
+          <ManagedProfile key={selected} id={selected} onUpdated={trackUser} />
         )}
       </div>
     </div>

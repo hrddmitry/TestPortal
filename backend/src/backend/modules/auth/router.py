@@ -1,4 +1,3 @@
-from base64 import b64encode
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -9,7 +8,6 @@ from sqlalchemy.orm import Session
 from backend.core.database import get_db
 from backend.modules.access.models import Department, Position
 from backend.modules.auth.dependencies import get_current_user_id
-from backend.modules.auth.permissions import get_section_access
 from backend.modules.auth.schemas import (
     ChangePasswordRequest,
     LoginRequest,
@@ -22,6 +20,9 @@ from backend.modules.auth.security import (
     hash_password,
     verify_password,
 )
+from backend.modules.groups.crud import list_user_group_names
+from backend.modules.permissions.section_access import resolve_access
+from backend.modules.users.crud import get_avatar
 from backend.modules.users.models import User, UserAvatar
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -60,11 +61,8 @@ async def read_avatar_upload(request: Request) -> bytes:
     return bytes(image)
 
 
-def build_profile(db: Session, user: User, request: Request) -> ProfileRead:
-    access = get_section_access(db, user, request)
-    group_names = getattr(request.app.state, "profile_group_names", None)
-    uploaded_avatar = db.get(UserAvatar, user.id)
-    avatar = f"data:image/jpeg;base64,{b64encode(uploaded_avatar.image).decode('ascii')}" if uploaded_avatar else user.avatar
+def build_profile(db: Session, user: User) -> ProfileRead:
+    access = resolve_access(db, user)
     department = db.get(Department, user.department_id) if user.department_id is not None else None
     position = db.get(Position, user.position_id) if user.position_id is not None else None
 
@@ -73,7 +71,7 @@ def build_profile(db: Session, user: User, request: Request) -> ProfileRead:
         email=user.email,
         first_name=user.first_name,
         last_name=user.last_name,
-        avatar=avatar,
+        avatar=get_avatar(db, user),
         birthday=user.birthday,
         location=user.location,
         phone=user.phone,
@@ -85,7 +83,7 @@ def build_profile(db: Session, user: User, request: Request) -> ProfileRead:
         permissions=sorted(access.codes),
         permission_names=sorted(access.names),
         section_access=access.levels,
-        groups=group_names(db, user.id) if group_names else [],
+        groups=list_user_group_names(db, user.id),
     )
 
 
@@ -135,17 +133,15 @@ def login(
 
 @router.get("/me", response_model=ProfileRead)
 def read_current_user(
-    request: Request,
     current_user_id: int = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> ProfileRead:
-    return build_profile(db, load_current_user(db, current_user_id), request)
+    return build_profile(db, load_current_user(db, current_user_id))
 
 
 @router.patch("/me", response_model=ProfileRead)
 def update_current_user(
     data: ProfileUpdate,
-    request: Request,
     current_user_id: int = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> ProfileRead:
@@ -157,12 +153,11 @@ def update_current_user(
         setattr(user, field, value)
     db.commit()
     db.refresh(user)
-    return build_profile(db, user, request)
+    return build_profile(db, user)
 
 
 @router.put("/me/avatar", response_model=ProfileRead)
 def upload_current_user_avatar(
-    request: Request,
     current_user_id: Annotated[int, Depends(get_current_user_id)],
     image: Annotated[bytes, Depends(read_avatar_upload)],
     db: Session = Depends(get_db),
@@ -173,7 +168,7 @@ def upload_current_user_avatar(
         index_elements=[UserAvatar.user_id], set_={"image": statement.excluded.image},
     ))
     db.commit()
-    return build_profile(db, user, request)
+    return build_profile(db, user)
 
 
 @router.put("/me/password")

@@ -1,6 +1,6 @@
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
@@ -10,6 +10,7 @@ from backend.core.database import get_db
 from backend.modules.access.models import Department, Position
 from backend.modules.auth.membership import lock_access_changes
 from backend.modules.auth.permissions import require_permission
+from backend.modules.groups.models import Group
 from backend.modules.permissions.models import Permission, Scope, section_assignments
 from backend.modules.permissions.sections import BUILTIN_RIGHTS, SECTIONS, SECTIONS_BY_KEY, extra_section
 from backend.modules.users.models import User
@@ -18,6 +19,7 @@ router = APIRouter(prefix="/api/access-assignments", tags=["access assignments"]
 Subject = Literal["departments", "groups", "positions", "users"]
 State = Literal["inherit", "deny", "view", "manage", "allow"]
 PreviewState = Literal["inherit", "deny", "view", "manage", "allow", "mixed"]
+SUBJECT_MODELS = {"departments": Department, "groups": Group, "positions": Position, "users": User}
 VALUES = {"deny": 0, "view": 1, "manage": 2, "allow": 1}
 
 
@@ -50,26 +52,16 @@ class Catalog(BaseModel):
     sections: list[SectionRead]
 
 
-def _subject_models(request: Request):
-    models = {"departments": Department, "positions": Position, "users": User}
-    if group_model := getattr(request.app.state, "assignment_group_model", None):
-        models["groups"] = group_model
-    return models
-
-
 def _targets(
-    db: Session, request: Request, selection: TargetSelection, *, lock: bool = False
+    db: Session, selection: TargetSelection, *, lock: bool = False
 ) -> tuple[Subject, set[int]]:
-    models = _subject_models(request)
     targets = [(subject, ids) for subject, ids in selection.targets.items() if ids]
     if not targets:
         raise HTTPException(422, "Отметьте хотя бы одну строку в списке.")
     if len(targets) > 1:
         raise HTTPException(422, "Выбирайте пользователей, отделы, группы и должности отдельными пакетами.")
     subject, ids = targets[0]
-    model = models.get(subject)
-    if model is None:
-        raise HTTPException(409, "Выбранный тип назначения недоступен.")
+    model = SUBJECT_MODELS[subject]
     statement = select(model.id).where(model.deleted_at.is_(None), model.id.in_(ids)).order_by(model.id)
     if lock:
         statement = statement.with_for_update()
@@ -80,12 +72,11 @@ def _targets(
 
 @router.get("", response_model=Catalog)
 def catalog(
-    request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("permissions.manage")),
 ) -> Catalog:
     subjects = {}
-    for subject, model in _subject_models(request).items():
+    for subject, model in SUBJECT_MODELS.items():
         if subject == "users":
             users = db.execute(select(User.id, User.first_name, User.last_name, User.email)
                                .where(User.deleted_at.is_(None)).order_by(User.last_name, User.first_name, User.email))
@@ -136,17 +127,15 @@ def _preview(db: Session, subject: Subject, ids: set[int]) -> dict[str, PreviewS
 
 @router.post("/preview", response_model=dict[str, PreviewState])
 def preview(
-    request: Request,
     data: TargetSelection,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("permissions.manage")),
 ):
-    return _preview(db, *_targets(db, request, data))
+    return _preview(db, *_targets(db, data))
 
 
 @router.patch("", response_model=dict[str, PreviewState])
 def update_assignments(
-    request: Request,
     data: AssignmentUpdate,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("permissions.manage")),
@@ -163,7 +152,7 @@ def update_assignments(
             raise HTTPException(422, "Неизвестный раздел, право или уровень доступа.")
 
     lock_access_changes(db)
-    subject, ids = _targets(db, request, data, lock=True)
+    subject, ids = _targets(db, data, lock=True)
     table = section_assignments[subject]
     inherited = [key for key, state in data.changes.items() if state == "inherit"]
     selected = table.c.subject_id.in_(ids)

@@ -1,5 +1,4 @@
 ﻿from fastapi import APIRouter, Depends, HTTPException, status
-from fastapi import Request
 from sqlalchemy.orm import Session
 
 from backend.core.database import get_db
@@ -12,6 +11,7 @@ from backend.modules.users.public_api import AssignmentConflict
 
 
 router = APIRouter(prefix="/api/access", tags=["access"])
+manage_directory = require_permission("permissions.manage", "access.manage")
 
 
 def assignment_conflict() -> HTTPException:
@@ -21,7 +21,7 @@ def assignment_conflict() -> HTTPException:
 @router.get("/departments", response_model=list[schemas.DepartmentRead])
 def list_departments(
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission("access.manage")),
+    current_user: User = Depends(manage_directory),
 ) -> list[Department]:
     return crud.list_departments(db)
 
@@ -34,7 +34,7 @@ def list_departments(
 def create_department(
     data: schemas.DepartmentCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission("access.manage")),
+    current_user: User = Depends(manage_directory),
 ) -> Department:
     if crud.get_department_by_name(db, data.name):
         raise HTTPException(
@@ -48,7 +48,7 @@ def create_department(
 def get_department(
     department_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission("access.manage")),
+    current_user: User = Depends(manage_directory),
 ) -> Department:
     department = crud.get_department(db, department_id)
     if department is None or department.deleted_at is not None:
@@ -63,14 +63,13 @@ def get_department(
 def update_department(
     department_id: int,
     data: schemas.DepartmentUpdate,
-    request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission("access.manage")),
+    current_user: User = Depends(manage_directory),
 ) -> Department:
     if data.add_users or data.remove_users:
         lock_access_changes(db)
         ids = {department_id, *(value for value in data.add_users.values() if value is not None)}
-        protect_membership(db, request, current_user, "departments", ids)
+        protect_membership(db, current_user, "departments", ids)
     department = crud.get_department(db, department_id, lock=True)
     if department is None or department.deleted_at is not None:
         raise HTTPException(
@@ -96,7 +95,7 @@ def update_department(
 def department_candidates(
     department_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission("access.manage")),
+    current_user: User = Depends(manage_directory),
 ) -> list[schemas.DirectoryCandidate]:
     return crud.list_directory_candidates(db, get_department(department_id, db, current_user))
 
@@ -105,7 +104,7 @@ def department_candidates(
 def department_members(
     department_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission("access.manage")),
+    current_user: User = Depends(manage_directory),
 ) -> list[schemas.DirectoryCandidate]:
     entry = get_department(department_id, db, current_user)
     return crud.list_directory_candidates(db, entry, members_only=True)
@@ -114,12 +113,11 @@ def department_members(
 @router.delete("/departments/{department_id}", response_model=schemas.DepartmentRead)
 def delete_department(
     department_id: int,
-    request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission("access.manage")),
+    current_user: User = Depends(manage_directory),
 ) -> Department:
     lock_access_changes(db)
-    protect_membership(db, request, current_user, "departments", {department_id})
+    protect_membership(db, current_user, "departments", {department_id})
     department = crud.get_department(db, department_id, lock=True)
     if department is None or department.deleted_at is not None:
         raise HTTPException(
@@ -132,7 +130,7 @@ def delete_department(
 @router.get("/positions", response_model=list[schemas.PositionRead])
 def list_positions(
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission("access.manage")),
+    current_user: User = Depends(manage_directory),
 ) -> list[Position]:
     return crud.list_positions(db)
 
@@ -145,7 +143,7 @@ def list_positions(
 def create_position(
     data: schemas.PositionCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission("access.manage")),
+    current_user: User = Depends(manage_directory),
 ) -> Position:
     if crud.get_position_by_name(db, data.name):
         raise HTTPException(
@@ -159,7 +157,7 @@ def create_position(
 def get_position(
     position_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission("access.manage")),
+    current_user: User = Depends(manage_directory),
 ) -> Position:
     position = crud.get_position(db, position_id)
     if position is None or position.deleted_at is not None:
@@ -174,14 +172,13 @@ def get_position(
 def update_position(
     position_id: int,
     data: schemas.PositionUpdate,
-    request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission("access.manage")),
+    current_user: User = Depends(manage_directory),
 ) -> Position:
     if data.add_users or data.remove_users:
         lock_access_changes(db)
         ids = {position_id, *(value for value in data.add_users.values() if value is not None)}
-        protect_membership(db, request, current_user, "positions", ids)
+        protect_membership(db, current_user, "positions", ids)
     position = crud.get_position(db, position_id, lock=True)
     if position is None or position.deleted_at is not None:
         raise HTTPException(
@@ -207,7 +204,7 @@ def update_position(
 def position_candidates(
     position_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission("access.manage")),
+    current_user: User = Depends(manage_directory),
 ) -> list[schemas.DirectoryCandidate]:
     return crud.list_directory_candidates(db, get_position(position_id, db, current_user))
 
@@ -216,7 +213,7 @@ def position_candidates(
 def position_members(
     position_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission("access.manage")),
+    current_user: User = Depends(manage_directory),
 ) -> list[schemas.DirectoryCandidate]:
     entry = get_position(position_id, db, current_user)
     return crud.list_directory_candidates(db, entry, members_only=True)
@@ -225,12 +222,11 @@ def position_members(
 @router.delete("/positions/{position_id}", response_model=schemas.PositionRead)
 def delete_position(
     position_id: int,
-    request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission("access.manage")),
+    current_user: User = Depends(manage_directory),
 ) -> Position:
     lock_access_changes(db)
-    protect_membership(db, request, current_user, "positions", {position_id})
+    protect_membership(db, current_user, "positions", {position_id})
     position = crud.get_position(db, position_id, lock=True)
     if position is None or position.deleted_at is not None:
         raise HTTPException(

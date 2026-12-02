@@ -1,9 +1,10 @@
-from fastapi import HTTPException, Request
+from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from backend.modules.auth.permissions import get_section_access
+from backend.modules.groups.crud import groups_for_directory_entries
 from backend.modules.permissions.models import section_assignments
+from backend.modules.permissions.section_access import resolve_access
 from backend.modules.users.models import User
 
 
@@ -13,15 +14,14 @@ def lock_access_changes(db: Session) -> None:
 
 
 def protect_membership(
-    db: Session, request: Request, actor: User, subject: str, ids: set[int]
+    db: Session, actor: User, subject: str, ids: set[int]
 ) -> None:
     affected = {subject: ids}
-    automatic_groups = getattr(request.app.state, "groups_for_directory_entries", None)
-    if subject != "groups" and automatic_groups is not None:
-        affected["groups"] = automatic_groups(db, subject, ids)
+    if subject != "groups":
+        affected["groups"] = groups_for_directory_entries(db, subject, ids)
     for kind, subject_ids in affected.items():
         table = section_assignments[kind]
         if subject_ids and db.scalar(select(table.c.subject_id).where(table.c.subject_id.in_(subject_ids)).limit(1)) is not None:
-            if "permissions.manage" not in get_section_access(db, actor, request).codes:
+            if "permissions.manage" not in resolve_access(db, actor).codes:
                 raise HTTPException(403, "Для изменения состава с назначенными правами нужно управление правами.")
             return
