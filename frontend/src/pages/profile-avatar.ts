@@ -1,3 +1,5 @@
+import type { ImageCrop } from "../components/ImageCropDialog";
+
 const AVATAR_SIZE = 384;
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
 const MAX_AVATAR_BYTES = 128 * 1024;
@@ -12,12 +14,6 @@ const AVATAR_FILE_TYPES = [
 const AVATAR_FORMAT_HINT = "Поддерживаются JPEG (JPG, JFIF), PNG и APNG, WebP, GIF, BMP и AVIF.";
 
 export const AVATAR_ACCEPT = AVATAR_FILE_TYPES.join(",");
-
-export interface AvatarCrop {
-  x: number;
-  y: number;
-  size: number;
-}
 
 export async function decodeAvatar(file: File): Promise<ImageBitmap> {
   const filename = file.name.toLowerCase();
@@ -36,7 +32,7 @@ export async function decodeAvatar(file: File): Promise<ImageBitmap> {
   });
 }
 
-export async function prepareAvatar(image: ImageBitmap, crop: AvatarCrop): Promise<Blob> {
+export async function prepareAvatar(image: ImageBitmap, crop: ImageCrop): Promise<Blob> {
   const canvas = document.createElement("canvas");
   canvas.width = AVATAR_SIZE;
   canvas.height = AVATAR_SIZE;

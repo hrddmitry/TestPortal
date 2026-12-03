@@ -2,9 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { ApiError, apiRequest } from "../api";
 import type { Profile } from "../types";
-import AvatarCropDialog from "./AvatarCropDialog";
+import ImageCropDialog, { type ImageCrop } from "../components/ImageCropDialog";
 import { AVATAR_ACCEPT, decodeAvatar, prepareAvatar } from "./profile-avatar";
-import type { AvatarCrop } from "./profile-avatar";
 import "./profile-page.css";
 
 const dateFormat = new Intl.DateTimeFormat("ru-RU", { dateStyle: "long", timeZone: "UTC" });
@@ -53,7 +52,7 @@ export default function ProfilePage({ profile, onUpdated }: {
     }
   }
 
-  async function uploadAvatar(image: ImageBitmap, crop: AvatarCrop) {
+  async function uploadAvatar(image: ImageBitmap, crop: ImageCrop) {
     try {
       const avatar = await prepareAvatar(image, crop);
       const updated = await apiRequest<Profile>("/api/auth/me/avatar", {
@@ -151,7 +150,7 @@ export default function ProfilePage({ profile, onUpdated }: {
           setEditing(false);
         }}
       />}
-      {avatarImage && <AvatarCropDialog
+      {avatarImage && <ImageCropDialog
         image={avatarImage}
         onClose={() => setAvatarImage(null)}
         onSave={(crop) => uploadAvatar(avatarImage, crop)}

@@ -4,9 +4,17 @@ from typing import Literal
 from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
+from backend.modules.users.crud import get_user as get_colleague
 from backend.modules.users.models import User
 
 AssignmentField = Literal["department_id", "position_id"]
+
+
+def get_colleague_ids(db: Session, *, include_inactive: bool = False) -> list[int]:
+    query = select(User.id).where(User.deleted_at.is_(None))
+    if not include_inactive:
+        query = query.where(User.is_active)
+    return list(db.scalars(query))
 
 
 @dataclass(frozen=True)

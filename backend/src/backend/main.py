@@ -65,6 +65,7 @@ for module_path in (
 # записывается в журнал и не мешает запуску остальной части портала.
 OPTIONAL_MODULES = (
     ("access", settings.enable_access_module, "backend.modules.access.router"),
+    ("wallet", settings.enable_wallet_module, "backend.modules.wallet.router"),
 )
 
 app.state.optional_modules = {}

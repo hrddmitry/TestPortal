@@ -46,7 +46,7 @@ export async function apiRequest<T>(
     headers,
   });
 
-  if (response.status === 401 && token) {
+  if (response.status === 401 && token && getAccessToken() === token) {
     setAccessToken(null);
     unauthorizedHandler?.();
   }

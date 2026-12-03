@@ -2,18 +2,23 @@ import { useState } from "react";
 import AccessDirectory, { type Directory } from "../modules/access/AccessDirectory";
 import PermissionAssignments from "../modules/access/PermissionAssignments";
 import GroupsPage from "./GroupsPage";
+import CurrenciesPage from "../modules/wallet/CurrenciesPage";
 
-type Tab = "permissions" | "groups" | Directory;
+type Tab = "permissions" | "groups" | "currencies" | Directory;
 
 const accessTabs: { key: Directory; label: string }[] = [
   { key: "departments", label: "Отделы" },
   { key: "positions", label: "Должности" },
 ];
 
-export default function SettingsPage({ canManageAccess, canViewGroups, canManageGroups, onProfileChanged }: {
+export default function SettingsPage({
+  canManageAccess, canViewGroups, canManageGroups, hasWallet, onWalletChanged, onProfileChanged,
+}: {
   canManageAccess: boolean;
   canViewGroups: boolean;
   canManageGroups: boolean;
+  hasWallet: boolean;
+  onWalletChanged: () => void;
   onProfileChanged: () => Promise<void>;
 }) {
   const [selected, setSelected] = useState<Tab>("permissions");
@@ -22,6 +27,7 @@ export default function SettingsPage({ canManageAccess, canViewGroups, canManage
   ];
   if (canManageAccess) tabs.push(...accessTabs);
   if (canViewGroups) tabs.push({ key: "groups", label: "Группы" });
+  if (hasWallet) tabs.push({ key: "currencies", label: "Валюты" });
   const tab = tabs.some(({ key }) => key === selected) ? selected : "permissions";
 
   return (
@@ -42,6 +48,8 @@ export default function SettingsPage({ canManageAccess, canViewGroups, canManage
         <PermissionAssignments onProfileChanged={onProfileChanged} />
       ) : tab === "groups" ? (
         <GroupsPage key={String(canManageGroups)} canManage={canManageGroups} onMembershipChanged={onProfileChanged} />
+      ) : tab === "currencies" ? (
+        <CurrenciesPage onChanged={onWalletChanged} />
       ) : (
         <AccessDirectory key={tab} directory={tab} onMembershipChanged={onProfileChanged} />
       )}

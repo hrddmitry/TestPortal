@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
 import { apiRequest } from "../api";
 import type { Member, User } from "../types";
+import AdjustmentDialog, { type AdjustmentTarget } from "../modules/wallet/AdjustmentDialog";
+import WalletHistory from "../modules/wallet/WalletHistory";
+import { CurrencyAmount, WalletDialog } from "../modules/wallet/WalletUI";
+import type { ColleaguesWallet } from "../modules/wallet/wallet";
 
 type ColleagueProfile = Member & {
   avatar: string | null;
@@ -20,26 +24,32 @@ const nameOf = (user: Member) =>
 const errorMessage = (failure: unknown) =>
   failure instanceof Error ? failure.message : "Ошибка запроса";
 
-function useRecord<T>(path: string) {
+function useRecord<T>(path: string | null, revision = 0) {
   const [record, setRecord] = useState<T | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
+    if (!path) return;
     const controller = new AbortController();
     const { signal } = controller;
     apiRequest<T>(path, { signal }).then((data) => {
-      if (!signal.aborted) setRecord(data);
+      if (!signal.aborted) {
+        setRecord(data);
+        setError("");
+      }
     }).catch((failure: unknown) => {
       if (!signal.aborted) setError(errorMessage(failure));
     });
     return () => controller.abort();
-  }, [path]);
+  }, [path, revision]);
   return { record, error };
 }
 
-function ColleagueList({ users, selected, onSelect }: {
+function ColleagueList({ users, onSelect, wallet, onAdjust, onCreate }: {
   users: Member[];
-  selected: number | null;
   onSelect: (id: number) => void;
+  wallet: ColleaguesWallet | null;
+  onAdjust: (target: AdjustmentTarget) => void;
+  onCreate?: () => void;
 }) {
   const [query, setQuery] = useState("");
   const terms = query.toLocaleLowerCase("ru").trim().split(/\s+/);
@@ -50,19 +60,33 @@ function ColleagueList({ users, selected, onSelect }: {
 
   return (
     <>
-      <label className="profile-field">
-        <span>Поиск коллег</span>
-        <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} />
-      </label>
+      <div className="colleague-list-toolbar">
+        <input type="search" aria-label="Поиск коллег" placeholder="Поиск по имени или email"
+          value={query} onChange={(event) => setQuery(event.target.value)} />
+        {onCreate && <button className="primary" onClick={onCreate}>Добавить сотрудника</button>}
+      </div>
       {matches.length ? (
-        <ul className="list">
+        <ul className="colleague-rows">
           {matches.map((user) => (
-            <li key={user.id} className={selected === user.id ? "active" : ""}>
-              <button type="button" className="grow" aria-pressed={selected === user.id} onClick={() => onSelect(user.id)}>
-                <strong>{nameOf(user)}</strong>
-                {nameOf(user) !== user.email ? ` - ${user.email}` : ""}
-                {"is_active" in user && !user.is_active ? " (неактивен)" : ""}
+            <li key={user.id} className="colleague-row">
+              <button type="button" className="colleague-profile-link" onClick={() => onSelect(user.id)}>
+                {"avatar" in user && typeof user.avatar === "string" && user.avatar
+                  ? <img className="colleague-initial" alt="" src={user.avatar} width={32} height={32} />
+                  : <span className="colleague-initial" aria-hidden="true">{nameOf(user).slice(0, 1).toLocaleUpperCase("ru")}</span>}
+                <span>
+                  <strong>{nameOf(user)}</strong>
+                  {nameOf(user) !== user.email && <small>{user.email}</small>}
+                  {"is_active" in user && !user.is_active && <small>Неактивен</small>}
+                </span>
               </button>
+              {wallet && <div className="wallet-pills">
+                {wallet.currencies.map((currency) => {
+                  const balance = wallet.balances[user.id]?.[currency.id] ?? "0";
+                  return <CurrencyAmount key={currency.id} currency={currency} amount={balance}
+                    onClick={currency.published && !currency.archived_at
+                      ? () => onAdjust({ userId: user.id, name: nameOf(user), currency, balance }) : undefined} />;
+                })}
+              </div>}
             </li>
           ))}
         </ul>
@@ -105,25 +129,6 @@ function ColleagueProfileDetails({ profile }: { profile: ColleagueProfile }) {
         ["О себе", profile.about],
       ]} />
     </>
-  );
-}
-
-export function ColleaguesDirectory() {
-  const { record: colleagues, error } = useRecord<Member[]>("/api/users/directory");
-  const [selected, setSelected] = useState<number | null>(null);
-  return (
-    <div className="grid-2 colleagues-layout">
-      <div className="card">
-        {error ? <p className="error" role="alert">{error}</p> : colleagues === null ? (
-          <p className="muted" role="status">Загрузка коллег…</p>
-        ) : <ColleagueList users={colleagues} selected={selected} onSelect={setSelected} />}
-      </div>
-      <div className="card">
-        {selected === null ? <p className="muted">Выберите коллегу слева.</p> : (
-          <ReadOnlyProfile key={selected} id={selected} />
-        )}
-      </div>
-    </div>
   );
 }
 
@@ -184,27 +189,21 @@ function accountFields(user: User) {
   };
 }
 
-function CreateAccount({ onCreated }: { onCreated: (user: User) => void }) {
+function CreateAccount({ onCreated, onClose }: { onCreated: (user: User) => void; onClose: () => void }) {
   const [fields, setFields] = useState(EMPTY_FIELDS);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function create() {
     setError("");
-    setMessage("");
     setBusy(true);
     try {
       const created = await apiRequest<User>("/api/users", {
         method: "POST",
         body: JSON.stringify({ ...accountPayload(fields), email, password }),
       });
-      setFields(EMPTY_FIELDS);
-      setEmail("");
-      setPassword("");
-      setMessage(`Пользователь ${created.email} создан.`);
       onCreated(created);
     } catch (failure) {
       setError(errorMessage(failure));
@@ -214,6 +213,7 @@ function CreateAccount({ onCreated }: { onCreated: (user: User) => void }) {
   }
 
   return (
+    <WalletDialog title="Добавить сотрудника" onClose={onClose} busy={busy}>
     <form className="profile-grid" onSubmit={(event) => { event.preventDefault(); void create(); }}>
       <label className="profile-field">
         <span>Email</span>
@@ -229,8 +229,8 @@ function CreateAccount({ onCreated }: { onCreated: (user: User) => void }) {
         Создать пользователя
       </button>
       {error && <p className="error" role="alert">{error}</p>}
-      {message && <p role="status">{message}</p>}
     </form>
+    </WalletDialog>
   );
 }
 
@@ -306,9 +306,19 @@ function ManagedProfile({ id, onUpdated }: { id: number; onUpdated: (user: User)
   );
 }
 
-export default function UsersPage() {
-  const { record: users, error } = useRecord<User[]>("/api/users");
+export default function UsersPage({ canManageUsers, canManageWallet, walletRevision, onWalletChanged }: {
+  canManageUsers: boolean;
+  canManageWallet: boolean;
+  walletRevision: number;
+  onWalletChanged: () => void;
+}) {
+  const { record: users, error } = useRecord<Member[]>(canManageUsers ? "/api/users" : "/api/users/directory");
+  const { record: wallet, error: walletFailure } = useRecord<ColleaguesWallet>(
+    canManageWallet ? "/api/wallet/colleagues" : null, walletRevision,
+  );
   const [selected, setSelected] = useState<number | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [adjustment, setAdjustment] = useState<AdjustmentTarget | null>(null);
   const [savedUsers, setSavedUsers] = useState<Record<number, User>>({});
 
   function trackUser(user: User) {
@@ -318,23 +328,38 @@ export default function UsersPage() {
   const saved = Object.values(savedUsers);
   const original = (users ?? []).filter(({ id }) => !(id in savedUsers));
   const colleagues = [...original, ...saved].sort((a, b) => nameOf(a).localeCompare(nameOf(b), "ru"));
+  const selectedUser = colleagues.find(({ id }) => id === selected);
 
   return (
-    <div className="grid-2 colleagues-layout">
-      <div className="card">
-        <details>
-          <summary>Добавить сотрудника</summary>
-          <CreateAccount onCreated={(user) => { trackUser(user); setSelected(user.id); }} />
-        </details>
+    <div className="colleagues-directory">
+      <div className="card" hidden={selected !== null}>
+        {canManageWallet && walletFailure && <p className="error" role="alert">{walletFailure}</p>}
         {error ? <p className="error" role="alert">{error}</p> : users === null ? (
           <p className="muted" role="status">Загрузка коллег…</p>
-        ) : <ColleagueList users={colleagues} selected={selected} onSelect={setSelected} />}
+        ) : <ColleagueList users={colleagues} wallet={canManageWallet ? wallet : null} onSelect={setSelected}
+          onAdjust={setAdjustment} onCreate={canManageUsers ? () => setCreating(true) : undefined} />}
       </div>
-      <div className="card">
-        {selected === null ? <p className="muted">Выберите коллегу слева.</p> : (
-          <ManagedProfile key={selected} id={selected} onUpdated={trackUser} />
-        )}
-      </div>
+      {selected !== null && <>
+        <button className="colleagues-back" onClick={() => setSelected(null)}>← К списку коллег</button>
+        <div className="card">
+          {canManageUsers ? <ManagedProfile key={selected} id={selected} onUpdated={trackUser} />
+            : <ReadOnlyProfile key={selected} id={selected} />}
+        </div>
+        {canManageWallet && <WalletHistory key={`${selected}-${walletRevision}`}
+          path={`/api/wallet/colleagues/${selected}/history`}
+          onReverse={selectedUser ? (reversal, currency) => setAdjustment({
+            userId: selected, name: nameOf(selectedUser), reversal, currency,
+          }) : undefined} />}
+      </>}
+      {creating && canManageUsers && <CreateAccount onClose={() => setCreating(false)} onCreated={(user) => {
+        trackUser(user);
+        setSelected(user.id);
+        setCreating(false);
+      }} />}
+      {adjustment && canManageWallet && <AdjustmentDialog target={adjustment} onClose={() => setAdjustment(null)} onSaved={() => {
+        setAdjustment(null);
+        onWalletChanged();
+      }} />}
     </div>
   );
 }

@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     algorithm: str = "HS256"
     access_token_expire_minutes: int = 30
     enable_access_module: bool = True
+    enable_wallet_module: bool = True
 
     @model_validator(mode="after")
     def validate_settings(self) -> "Settings":

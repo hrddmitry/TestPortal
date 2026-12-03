@@ -39,7 +39,10 @@ SECTIONS = (
 )
 
 SECTIONS_BY_KEY = {section.key: section for section in SECTIONS}
-BUILTIN_RIGHTS = {"training.review": "Проверка"}
+BUILTIN_RIGHTS = {
+    "training.review": "Проверка",
+    "colleagues.wallet_manage": "Управление валютами сотрудников",
+}
 BUILTIN_NAMES = BUILTIN_RIGHTS | {
     "access.manage": "Управление отделами и должностями",
     "groups.manage": "Управление группами",

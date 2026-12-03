@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { KeyboardEvent, PointerEvent } from "react";
-import type { AvatarCrop } from "./profile-avatar";
-import "./avatar-crop.css";
+import "./image-crop.css";
 
 const STAGE_WIDTH = 800;
 const STAGE_HEIGHT = 520;
@@ -13,7 +12,8 @@ const HANDLES = [
 ] as const;
 
 type Photo = { x: number; y: number; width: number; height: number };
-type Layout = { photo: Photo; crop: AvatarCrop };
+export type ImageCrop = { x: number; y: number; size: number };
+type Layout = { photo: Photo; crop: ImageCrop };
 type Mode = "frame" | "photo";
 type Handle = typeof HANDLES[number];
 type Drag = {
@@ -48,7 +48,7 @@ function cropBounds(photo: Photo) {
   };
 }
 
-function moveCrop(crop: AvatarCrop, photo: Photo, dx: number, dy: number): AvatarCrop {
+function moveCrop(crop: ImageCrop, photo: Photo, dx: number, dy: number): ImageCrop {
   const bounds = cropBounds(photo);
   return {
     ...crop,
@@ -57,7 +57,7 @@ function moveCrop(crop: AvatarCrop, photo: Photo, dx: number, dy: number): Avata
   };
 }
 
-function movePhoto(photo: Photo, crop: AvatarCrop, dx: number, dy: number): Photo {
+function movePhoto(photo: Photo, crop: ImageCrop, dx: number, dy: number): Photo {
   return {
     ...photo,
     x: clamp(photo.x + dx, crop.x + crop.size - photo.width, crop.x),
@@ -65,7 +65,7 @@ function movePhoto(photo: Photo, crop: AvatarCrop, dx: number, dy: number): Phot
   };
 }
 
-function resizeCrop(crop: AvatarCrop, photo: Photo, [horizontal, vertical]: Handle | [0, 0], delta: number): AvatarCrop {
+function resizeCrop(crop: ImageCrop, photo: Photo, [horizontal, vertical]: Handle | [0, 0], delta: number): ImageCrop {
   const { left, top, right, bottom } = cropBounds(photo);
   const x = crop.x + crop.size * (1 - horizontal) / 2;
   const y = crop.y + crop.size * (1 - vertical) / 2;
@@ -85,13 +85,17 @@ function stageStyle(x: number, y: number, width: number, height: number) {
   };
 }
 
-export default function AvatarCropDialog({ image, onClose, onSave }: {
+export default function ImageCropDialog({ image, variant = "avatar", onClose, onSave }: {
   image: ImageBitmap;
+  variant?: "avatar" | "currency";
   onClose: () => void;
-  onSave: (crop: AvatarCrop) => Promise<void>;
+  onSave: (crop: ImageCrop) => void | Promise<void>;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const iconPreview = useRef<HTMLCanvasElement>(null);
+  const titleId = useId();
+  const hintId = useId();
   const drag = useRef<Drag | null>(null);
   const [initial] = useState(() => fitPhoto(image));
   const [layout, setLayout] = useState(initial);
@@ -107,6 +111,11 @@ export default function AvatarCropDialog({ image, onClose, onSave }: {
     crop.y + crop.size / 2 - top, bottom - crop.y - crop.size / 2,
   );
   const frameStyle = stageStyle(crop.x, crop.y, crop.size, crop.size);
+  const forCurrency = variant === "currency";
+  const sourceScale = image.width / photo.width;
+  const sourceX = (crop.x - photo.x) * sourceScale;
+  const sourceY = (crop.y - photo.y) * sourceScale;
+  const sourceSize = crop.size * sourceScale;
 
   useEffect(() => {
     const element = dialog.current;
@@ -119,6 +128,14 @@ export default function AvatarCropDialog({ image, onClose, onSave }: {
       preview.getContext("2d")?.drawImage(image, 0, 0, preview.width, preview.height);
     }
   }, [image]);
+
+  useEffect(() => {
+    const preview = iconPreview.current;
+    const context = preview?.getContext("2d");
+    if (!preview || !context) return;
+    context.clearRect(0, 0, preview.width, preview.height);
+    context.drawImage(image, sourceX, sourceY, sourceSize, sourceSize, 0, 0, preview.width, preview.height);
+  }, [image, sourceX, sourceY, sourceSize]);
 
   function startDrag(event: PointerEvent<HTMLDivElement>) {
     if (saving || drag.current || event.button !== 0 || !(event.target instanceof HTMLElement)) return;
@@ -191,36 +208,39 @@ export default function AvatarCropDialog({ image, onClose, onSave }: {
     setSaving(true);
     setError("");
     try {
-      const scale = image.width / photo.width;
-      await onSave({ x: (crop.x - photo.x) * scale, y: (crop.y - photo.y) * scale, size: crop.size * scale });
+      await onSave({ x: sourceX, y: sourceY, size: sourceSize });
       dialog.current?.close();
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Не удалось сохранить аватар.");
+      setError(failure instanceof Error ? failure.message : "Не удалось сохранить изображение.");
       setSaving(false);
     }
   }
 
   return (
     <dialog
-      className="profile-dialog avatar-crop-dialog"
-      aria-labelledby="avatar-crop-title"
+      className="profile-dialog image-crop-dialog"
+      aria-labelledby={titleId}
       ref={dialog}
       onClose={onClose}
       onCancel={(event) => { if (saving) event.preventDefault(); }}
     >
       <div className="profile-dialog-heading">
-        <h2 id="avatar-crop-title">Обрезка аватара</h2>
+        <h2 id={titleId}>{forCurrency ? "Обрезка иконки валюты" : "Обрезка аватара"}</h2>
         <button type="button" disabled={saving} onClick={() => dialog.current?.close()}>Отмена</button>
       </div>
-      <p className="avatar-crop-hint" id="avatar-crop-hint">Перетащите рамку или фото. Круг показывает, как будет выглядеть аватар.</p>
+      <p className="image-crop-hint" id={hintId}>
+        {forCurrency
+          ? "Перетащите рамку или изображение, чтобы выбрать область иконки."
+          : "Перетащите рамку или фото. Круг показывает, как будет выглядеть аватар."}
+      </p>
       <div
-        className="avatar-crop-stage"
+        className="image-crop-stage"
         data-mode={mode}
         style={{ aspectRatio: `${STAGE_WIDTH} / ${STAGE_HEIGHT}` }}
         tabIndex={0}
         role="group"
         aria-label={mode === "frame" ? "Двигать рамку стрелками" : "Двигать фото стрелками"}
-        aria-describedby="avatar-crop-hint"
+        aria-describedby={hintId}
         onKeyDown={nudge}
         onPointerDown={startDrag}
         onPointerMove={updateDrag}
@@ -232,20 +252,24 @@ export default function AvatarCropDialog({ image, onClose, onSave }: {
         onLostPointerCapture={stopDrag}
       >
         <canvas aria-hidden="true" ref={canvas} style={stageStyle(photo.x, photo.y, photo.width, photo.height)} />
-        <div className="avatar-crop-circle" aria-hidden="true" style={frameStyle} />
-        <div className="avatar-crop-frame" data-frame aria-hidden="true" style={frameStyle}>
+        <div className="image-crop-mask" data-shape={forCurrency ? "square" : "circle"} aria-hidden="true" style={frameStyle} />
+        <div className="image-crop-frame" data-frame aria-hidden="true" style={frameStyle}>
           {HANDLES.map(([x, y], index) => (
             <span
               key={index}
-              className="avatar-crop-handle"
+              className="image-crop-handle"
               data-handle={index}
               style={{ left: `${(1 + x) * 50}%`, top: `${(1 + y) * 50}%` }}
             />
           ))}
         </div>
       </div>
-      <fieldset className="avatar-crop-controls" disabled={saving}>
-        <div className="avatar-crop-mode" role="group" aria-label="Что передвигать">
+      {forCurrency && <div className="image-crop-preview">
+        <canvas ref={iconPreview} width={96} height={96} role="img" aria-label="Обрезанная иконка валюты" />
+        <span>Предпросмотр иконки</span>
+      </div>}
+      <fieldset className="image-crop-controls" disabled={saving}>
+        <div className="image-crop-mode" role="group" aria-label="Что передвигать">
           <button type="button" aria-pressed={mode === "frame"} onClick={() => setMode("frame")}>Двигать рамку</button>
           <button type="button" aria-pressed={mode === "photo"} onClick={() => setMode("photo")}>Двигать фото</button>
         </div>
@@ -260,8 +284,10 @@ export default function AvatarCropDialog({ image, onClose, onSave }: {
           <input type="range" min={Math.min(zoom, minZoom)} max={MAX_ZOOM} step="any" value={zoom}
             onChange={(event) => changeZoom(Number(event.target.value))} />
         </label>
-        <div className="avatar-crop-actions">
-          <button type="button" className="primary" onClick={() => void save()}>{saving ? "Сохранение…" : "Обрезать и сохранить"}</button>
+        <div className="image-crop-actions">
+          <button type="button" className="primary" onClick={() => void save()}>
+            {saving ? "Сохранение…" : forCurrency ? "Применить обрезку" : "Обрезать и сохранить"}
+          </button>
           <button type="button" onClick={() => setLayout(initial)}>Сбросить</button>
         </div>
       </fieldset>
