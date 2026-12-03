@@ -111,4 +111,6 @@ ORDER BY t.user_id, c.currency_name, t.department_id_at_operation;
 
 Локально можно проверить маршрутизацию сервисов командой `vercel dev --local` из корня репозитория при работающей PostgreSQL. Эта команда проверена на Linux. После деплоя убедитесь, что Vercel опубликовал ожидаемый коммит из `main`. Проверьте главную страницу, `/api/health` с `status=ok` и `database=ok`, `/api/modules`, вход и профиль. Запрос к `/api/users` без токена должен возвращать `401`, а неизвестный путь `/api/*` - `404` с ответом API. Для запросов API ожидается `Cache-Control: private, no-store`.
 
+При выпуске модуля заданий проверьте наличие `tasks: true` в `/api/modules`, доступ к списку заданий, права на проверку и скачивание XLSX. Убедитесь, что Vercel зарегистрировал ежедневное обслуживание, а вызов `/api/tasks/maintenance` без секрета возвращает `401`.
+
 Документация: [Vercel Services](https://vercel.com/docs/services), [FastAPI на Vercel](https://vercel.com/docs/frameworks/backend/fastapi), [PostgreSQL на Vercel](https://vercel.com/docs/postgres).
