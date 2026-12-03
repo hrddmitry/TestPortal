@@ -29,12 +29,14 @@ export function getAccessToken(): string | null {
   return sessionStorage.getItem(TOKEN_KEY);
 }
 
-export async function apiRequest<T>(
+export async function apiResponse(
   path: string,
   options: RequestInit = {},
-): Promise<T> {
+): Promise<Response> {
   const headers = new Headers(options.headers);
-  if (!headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+  if (!headers.has("Content-Type") && !(options.body instanceof FormData)) {
+    headers.set("Content-Type", "application/json");
+  }
 
   const token = getAccessToken();
   if (token) {
@@ -60,9 +62,10 @@ export async function apiRequest<T>(
     throw new ApiError(response.status, message ?? `Request failed: ${response.status}`);
   }
 
-  if (response.status === 204) {
-    return undefined as T;
-  }
+  return response;
+}
 
-  return (await response.json()) as T;
+export async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const response = await apiResponse(path, options);
+  return response.status === 204 ? undefined as T : (await response.json()) as T;
 }

@@ -12,6 +12,7 @@ from backend.core.database import Base  # noqa: E402
 import backend.modules.access.models  # noqa: E402,F401
 import backend.modules.groups.models  # noqa: E402,F401
 import backend.modules.permissions.models  # noqa: E402,F401
+import backend.modules.tasks.models  # noqa: E402,F401
 import backend.modules.users.models  # noqa: E402,F401
 import backend.modules.wallet.models  # noqa: E402,F401
 

@@ -11,11 +11,13 @@ dependencies = [
     "alembic>=1.20.1",
     "certifi>=2026.11.20",
     "fastapi>=0.165.0",
+    "openpyxl>=3.1.5",
     "passlib[bcrypt]>=1.9.5",
     "psycopg[binary]>=3.3.9",
     "pydantic-settings>=2.16.3",
     "pydantic[email]>=2.14.4",
     "python-jose[cryptography]>=3.5.0",
+    "python-multipart>=0.0.34",
     "sqlalchemy[asyncio]>=2.1.9",
     "uvicorn>=0.54.0",
 ]

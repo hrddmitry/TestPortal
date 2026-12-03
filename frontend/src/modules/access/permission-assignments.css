@@ -6,17 +6,6 @@
   color-scheme: dark;
 }
 
-.assignment-targets {
-  display: grid;
-  min-width: 0;
-  margin: 0;
-  gap: 12px;
-  border: 1px solid #444a58;
-  border-radius: 8px;
-}
-
-.assignment-targets input,
-.assignment-targets select,
 .assignment-extras select {
   min-width: 0;
 }
@@ -30,16 +19,6 @@
   min-width: 0;
 }
 
-.assignment-options {
-  display: grid;
-  gap: 6px;
-  max-height: 420px;
-  overflow: auto;
-  border-top: 1px solid #444a58;
-  padding: 8px 0;
-}
-
-.assignment-options label,
 .assignment-levels label,
 .assignment-check {
   display: flex;

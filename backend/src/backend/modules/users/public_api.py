@@ -1,13 +1,34 @@
 from dataclasses import dataclass
 from typing import Literal
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
 from backend.modules.users.crud import get_user as get_colleague
 from backend.modules.users.models import User
 
 AssignmentField = Literal["department_id", "position_id"]
+
+
+def colleague_full_name():
+    return func.concat_ws(
+        " ", func.nullif(func.trim(User.last_name), ""), func.nullif(func.trim(User.first_name), ""),
+    )
+
+
+def list_colleague_labels(
+    db: Session, *, active_only: bool = True, user_ids: set[int] | None = None,
+) -> dict[int, str]:
+    name = func.coalesce(
+        func.nullif(colleague_full_name(), ""),
+        User.email,
+    )
+    query = select(User.id, name).order_by(name, User.id)
+    if active_only:
+        query = query.where(User.is_active, User.deleted_at.is_(None))
+    if user_ids is not None:
+        query = query.where(User.id.in_(user_ids))
+    return dict(db.execute(query).all())
 
 
 def get_colleague_ids(db: Session, *, include_inactive: bool = False) -> list[int]:

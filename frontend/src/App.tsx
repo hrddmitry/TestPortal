@@ -13,6 +13,7 @@ import ComingSoon from "./pages/ComingSoon";
 import ProfilePage from "./pages/ProfilePage";
 import SettingsPage from "./pages/SettingsPage";
 import UsersPage from "./pages/UsersPage";
+import TasksPage from "./modules/tasks/TasksPage";
 import WalletHistory from "./modules/wallet/WalletHistory";
 import { CurrencyAmount } from "./modules/wallet/WalletUI";
 import type { Wallet } from "./modules/wallet/wallet";
@@ -26,7 +27,7 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [restoring, setRestoring] = useState(() => getAccessToken() !== null);
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [modules, setModules] = useState<{ access?: boolean; wallet?: boolean }>({});
+  const [modules, setModules] = useState<{ access?: boolean; wallet?: boolean; tasks?: boolean }>({});
   const [wallet, setWallet] = useState<{ userId: number; contents: Wallet } | null>(null);
   const [walletRevision, setWalletRevision] = useState(0);
   const [historyCurrency, setHistoryCurrency] = useState<number | null>(null);
@@ -170,6 +171,9 @@ export default function App() {
   const canManageAccess = modules.access === true && profile.permissions.includes("access.manage");
   const canViewGroups = profile.section_access.groups > 0;
   const canManageGroups = profile.permissions.includes("groups.manage");
+  const hasTasks = modules.tasks === true;
+  const canManageTasks = profile.permissions.includes("tasks.manage");
+  const canReviewTasks = canManageTasks || profile.permissions.includes("tasks.review");
   const menu = MENU.map((section) => ({
     ...section,
     items: section.items.filter((item) => profile.section_access[item.key] > 0),
@@ -178,7 +182,7 @@ export default function App() {
   const page = allItems.some(({ key }) => key === selectedPage) ? selectedPage : "profile";
   const current = allItems.find((i) => i.key === page);
   const title = page === "profile" ? "Профиль" : current?.label;
-  const responsivePage = ["settings", "profile", "colleagues"].includes(page);
+  const responsivePage = ["settings", "profile", "colleagues", "tasks"].includes(page);
 
   function showWalletHistory(currencyId: number) {
     setHistoryCurrency(currencyId);
@@ -213,14 +217,18 @@ export default function App() {
         />
       );
     }
+    if (page === "tasks" && hasTasks) {
+      return <TasksPage key={userId} canManage={canManageTasks} canReview={canReviewTasks} onReward={walletChanged} />;
+    }
     return <ComingSoon title={current?.label ?? "Раздел"} />;
   }
 
   function button(item: MenuItem) {
+    const ready = item.ready || (item.key === "tasks" && hasTasks);
     return (
       <button
         key={item.key}
-        className={`nav-item${page === item.key ? " active" : ""}${item.ready ? "" : " soon"}`}
+        className={`nav-item${page === item.key ? " active" : ""}${ready ? "" : " soon"}`}
         onClick={() => setPage(item.key)}
       >
         {item.label}

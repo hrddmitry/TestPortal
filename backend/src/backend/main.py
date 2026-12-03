@@ -66,6 +66,7 @@ for module_path in (
 OPTIONAL_MODULES = (
     ("access", settings.enable_access_module, "backend.modules.access.router"),
     ("wallet", settings.enable_wallet_module, "backend.modules.wallet.router"),
+    ("tasks", settings.enable_tasks_module, "backend.modules.tasks.router"),
 )
 
 app.state.optional_modules = {}

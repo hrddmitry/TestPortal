@@ -1,16 +1,10 @@
 import { useEffect, useState } from "react";
 import { apiRequest } from "../../api";
+import SubjectPicker from "../../components/SubjectPicker";
+import type { Subject, SubjectOptions } from "../../components/SubjectPicker";
 import "./permission-assignments.css";
 
 const ENDPOINT = "/api/access-assignments";
-const SUBJECTS = [
-  ["departments", "Отделы"],
-  ["groups", "Группы"],
-  ["positions", "Должности"],
-  ["users", "Пользователи"],
-] as const;
-
-type Subject = typeof SUBJECTS[number][0];
 const SUBJECT_WORDING: Record<Subject, { pick: string; selected: string; one: string; many: string }> = {
   departments: { pick: "один или несколько отделов", selected: "отмеченным отделам", one: "отдела", many: "отделов" },
   groups: { pick: "одну или несколько групп", selected: "отмеченным группам", one: "группы", many: "групп" },
@@ -22,7 +16,7 @@ type State = Level | "allow";
 type Saved = Record<string, State | "mixed">;
 
 interface Catalog {
-  subjects: Partial<Record<Subject, { id: number; name: string }[]>>;
+  subjects: SubjectOptions;
   sections: { key: string; name: string; rights: { code: string; name: string }[] }[];
 }
 
@@ -33,7 +27,6 @@ const LEVELS: readonly [Level, string][] = [
   ["manage", "Управление"],
 ];
 
-const normalized = (value: string) => value.trim().toLocaleLowerCase("ru").replaceAll("ё", "е");
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : "Ошибка запроса";
 
 export default function PermissionAssignments({ onProfileChanged }: {
@@ -69,7 +62,6 @@ function AssignmentEditor({ catalog, onProfileChanged }: {
   onProfileChanged: () => Promise<void>;
 }) {
   const [subject, setSubject] = useState<Subject>("users");
-  const [query, setQuery] = useState("");
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [draft, setDraft] = useState<Partial<Record<string, State>>>({});
   const [snapshot, setSnapshot] = useState<{ key: string; values: Saved } | null>(null);
@@ -84,14 +76,6 @@ function AssignmentEditor({ catalog, onProfileChanged }: {
   const targets = { [subject]: selectedIds };
   const targetKey = JSON.stringify({ targets });
   const saved = snapshot?.key === targetKey ? snapshot.values : null;
-  const subjectSelection = new Set(selectedIds);
-  const searchTerms = normalized(query).split(/\s+/);
-  const options = (catalog.subjects[subject] ?? [])
-    .filter(({ name }) => {
-      const text = normalized(name);
-      return searchTerms.every((term) => text.includes(term));
-    })
-    .sort((left, right) => Number(subjectSelection.has(right.id)) - Number(subjectSelection.has(left.id)));
   const changes = Object.fromEntries(
     Object.entries(draft).filter(([key, value]) => value !== (saved?.[key] ?? "inherit")),
   );
@@ -113,13 +97,12 @@ function AssignmentEditor({ catalog, onProfileChanged }: {
     setPreviewError(null);
     setError(null);
     setStatus("");
-    if (count === 1 && subjectSelection.has(id)) setDraft({});
+    if (count === 1 && selectedIds.includes(id)) setDraft({});
     setSelectedIds((ids) => ids.includes(id) ? ids.filter((value) => value !== id) : [...ids, id]);
   }
 
   function changeSubject(next: Subject) {
     setSubject(next);
-    setQuery("");
     setSelectedIds([]);
     setDraft({});
     setSnapshot(null);
@@ -161,25 +144,8 @@ function AssignmentEditor({ catalog, onProfileChanged }: {
 
   return (
     <div className="permission-assignments">
-      <fieldset className="assignment-targets" disabled={saving}>
-        <legend>Кому назначить</legend>
-        <select aria-label="Кому назначить" value={subject} onChange={(event) => changeSubject(event.target.value as Subject)}>
-          {SUBJECTS.filter(([key]) => catalog.subjects[key]).map(([key, label]) => (
-            <option key={key} value={key}>{label}</option>
-          ))}
-        </select>
-        <label className="field">
-          <span>Поиск</span>
-          <input type="search" placeholder="По названию или имени" value={query} onChange={(event) => setQuery(event.target.value)} />
-        </label>
-        <span role="status">Выбрано {wording.many} - {count}</span>
-        <div className="assignment-options">
-          {options.map(({ id, name }) => (
-            <label key={id}><input type="checkbox" checked={subjectSelection.has(id)} onChange={() => toggle(id)} />{name}</label>
-          ))}
-          {!options.length && <span className="muted">{query.trim() ? "Совпадений нет." : "Список пуст."}</span>}
-        </div>
-      </fieldset>
+      <SubjectPicker subjects={catalog.subjects} subject={subject} selectedIds={selectedIds}
+        onSubjectChange={changeSubject} onToggle={toggle} disabled={saving} />
 
       <form className="assignment-matrix" onSubmit={(event) => { event.preventDefault(); void save(); }}>
         <div className="assignment-heading">

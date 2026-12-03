@@ -30,6 +30,8 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 30
     enable_access_module: bool = True
     enable_wallet_module: bool = True
+    enable_tasks_module: bool = False
+    cron_secret: SecretStr | None = None
 
     @model_validator(mode="after")
     def validate_settings(self) -> "Settings":

@@ -27,6 +27,24 @@ def available_currencies(db: Session, purpose: Purpose) -> list[Currency]:
     ))
 
 
+def currency_labels(db: Session, currency_ids: set[int]) -> dict[int, str]:
+    if not currency_ids:
+        return {}
+    return dict(db.execute(select(Currency.id, Currency.name).where(Currency.id.in_(currency_ids))).all())
+
+
+def reporting_transactions(source: str):
+    """Поля журнала, доступные модулю-источнику для отчёта."""
+    return select(
+        Transaction.id,
+        Transaction.user_id,
+        Transaction.balance_before,
+        Transaction.amount,
+        Transaction.balance_after,
+        Currency.name.label("currency_name"),
+    ).join(Currency, Currency.id == Transaction.currency_id).where(Transaction.source == source)
+
+
 def record_transaction(
     db: Session,
     *,

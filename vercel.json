@@ -16,6 +16,9 @@
     { "source": "/api/(.*)", "destination": { "service": "backend" } },
     { "source": "/(.*)", "destination": { "service": "frontend" } }
   ],
+  "crons": [
+    { "path": "/api/tasks/maintenance", "schedule": "25 2 * * *" }
+  ],
   "headers": [
     {
       "source": "/api/:path*",
