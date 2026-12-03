@@ -98,6 +98,7 @@ export default function App() {
       });
       setAccessToken(response.access_token);
       setProfile(await apiRequest<Profile>("/api/auth/me"));
+      localStorage.setItem("testportal_login_email", email.trim().toLowerCase());
     } catch (e) {
       setAccessToken(null);
       setError(e instanceof Error ? e.message : "Не удалось войти");

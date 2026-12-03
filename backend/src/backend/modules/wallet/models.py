@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Index, LargeBinary, String, UniqueConstraint, func, text
+from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Index, LargeBinary, String, Text, UniqueConstraint, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.core.database import Base
@@ -47,6 +47,15 @@ class Transaction(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     currency_id: Mapped[int] = mapped_column(ForeignKey("wallet_currencies.id"))
     actor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    department_id_at_operation: Mapped[int | None] = mapped_column(
+        ForeignKey("departments.id", name="fk_wallet_transaction_department")
+    )
+    department_name_at_operation: Mapped[str | None] = mapped_column(Text)
+    position_id_at_operation: Mapped[int | None] = mapped_column(
+        ForeignKey("positions.id", name="fk_wallet_transaction_position")
+    )
+    position_name_at_operation: Mapped[str | None] = mapped_column(Text)
+    organization_context_captured: Mapped[bool] = mapped_column(server_default=text("false"))
     reversal_of_id: Mapped[int | None] = mapped_column(ForeignKey("wallet_transactions.id"), unique=True)
     amount: Mapped[int] = mapped_column(BigInteger)
     balance_before: Mapped[int] = mapped_column(BigInteger)

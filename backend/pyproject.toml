@@ -39,3 +39,25 @@ name = "Core does not depend on modules"
 type = "forbidden"
 source_modules = ["backend.core"]
 forbidden_modules = ["backend.modules"]
+
+[[tool.importlinter.contracts]]
+name = "Identity and access do not depend on wallet"
+type = "forbidden"
+source_modules = [
+    "backend.modules.auth",
+    "backend.modules.users",
+    "backend.modules.permissions",
+    "backend.modules.groups",
+    "backend.modules.access",
+]
+forbidden_modules = ["backend.modules.wallet"]
+
+[[tool.importlinter.contracts]]
+name = "Wallet implementation is internal to wallet"
+type = "protected"
+protected_modules = [
+    "backend.modules.wallet.models",
+    "backend.modules.wallet.router",
+    "backend.modules.wallet.schemas",
+]
+allowed_importers = ["backend.modules.wallet"]
