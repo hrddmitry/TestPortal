@@ -1,13 +1,20 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from backend.core.database import get_db
 from backend.modules.access.models import Department, Position
+from backend.modules.auth.browser_session import (
+    COOKIE_NAME,
+    SESSION_HEADER,
+    replace_browser_session,
+    session_marker,
+)
 from backend.modules.auth.dependencies import get_current_user_id
+from backend.modules.auth.password_recovery import router as recovery_router
 from backend.modules.auth.schemas import (
     ChangePasswordRequest,
     LoginRequest,
@@ -26,6 +33,7 @@ from backend.modules.users.crud import get_avatar
 from backend.modules.users.models import User, UserAvatar
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
+router.include_router(recovery_router)
 MAX_AVATAR_BYTES = 128 * 1024
 MAX_AVATAR_SIDE = 384
 
@@ -105,6 +113,8 @@ def load_current_user(db: Session, user_id: int, *, for_update: bool = False) ->
 @router.post("/login", response_model=TokenResponse)
 def login(
     payload: LoginRequest,
+    request: Request,
+    response: Response,
     db: Session = Depends(get_db),
 ) -> TokenResponse:
     result = db.execute(
@@ -128,7 +138,19 @@ def login(
         )
 
     token = create_access_token(str(user.id))
+    if payload.remember or COOKIE_NAME in request.cookies:
+        replace_browser_session(request, response, db, user if payload.remember else None)
     return TokenResponse(access_token=token)
+
+
+@router.post("/logout", status_code=204)
+def logout(request: Request, response: Response, db: Session = Depends(get_db)) -> None:
+    cookie = request.cookies.get(COOKIE_NAME)
+    if cookie is None:
+        return
+    if request.headers.get(SESSION_HEADER) != session_marker(cookie):
+        raise HTTPException(409, "Сессия в браузере уже изменилась.")
+    replace_browser_session(request, response, db)
 
 
 @router.get("/me", response_model=ProfileRead)
@@ -177,7 +199,7 @@ def change_current_user_password(
     current_user_id: int = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> dict[str, bool]:
-    user = load_current_user(db, current_user_id)
+    user = load_current_user(db, current_user_id, for_update=True)
     if not verify_password(data.current_password, user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

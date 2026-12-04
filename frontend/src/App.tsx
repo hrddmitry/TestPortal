@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
 import {
   apiRequest,
-  getAccessToken,
+  closeSession,
+  getSessionVersion,
+  hasSession,
+  restoreProfile,
   setAccessToken,
   setUnauthorizedHandler,
 } from "./api";
@@ -9,6 +12,7 @@ import { MENU, SETTINGS_ITEM } from "./menu";
 import type { MenuItem } from "./menu";
 import type { LoginResponse, Profile } from "./types";
 import kingstoreLogo from "./assets/kingstore-logo.png";
+import AuthPage, { AuthLayout } from "./pages/AuthPage";
 import ComingSoon from "./pages/ComingSoon";
 import ProfilePage from "./pages/ProfilePage";
 import SettingsPage from "./pages/SettingsPage";
@@ -20,12 +24,16 @@ import type { Wallet } from "./modules/wallet/wallet";
 
 const PAGE_KEY = "testportal_page";
 
+function readResetToken() {
+  return new URLSearchParams(location.hash.slice(1)).get("reset");
+}
+
 export default function App() {
-  const [email, setEmail] = useState(() => localStorage.getItem("testportal_login_email") ?? "");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [restoring, setRestoring] = useState(() => getAccessToken() !== null);
+  const [sessionError, setSessionError] = useState<string | null>(null);
+  const [resetToken, setResetToken] = useState(readResetToken);
+  const [restoring, setRestoring] = useState(true);
+  const [logoutError, setLogoutError] = useState<string | null>(null);
+  const [leaving, setLeaving] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [modules, setModules] = useState<{ access?: boolean; wallet?: boolean; tasks?: boolean }>({});
   const [wallet, setWallet] = useState<{ userId: number; contents: Wallet } | null>(null);
@@ -35,6 +43,14 @@ export default function App() {
   const [selectedPage, setPageState] = useState(
     () => sessionStorage.getItem(PAGE_KEY) ?? "profile",
   );
+
+  useEffect(() => {
+    function updateResetToken() {
+      setResetToken(readResetToken());
+    }
+    window.addEventListener("hashchange", updateResetToken);
+    return () => window.removeEventListener("hashchange", updateResetToken);
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -73,93 +89,93 @@ export default function App() {
       setProfile(null);
       setWallet(null);
       setHistoryCurrency(null);
-      setError("Сессия истекла. Войдите снова.");
+      setSessionError("Сессия истекла. Войдите снова.");
     });
     return () => setUnauthorizedHandler(null);
   }, []);
 
   useEffect(() => {
-    if (getAccessToken() === null) {
-      return;
-    }
-    apiRequest<Profile>("/api/auth/me")
-      .then(setProfile)
-      .catch(() => setAccessToken(null))
-      .finally(() => setRestoring(false));
+    const request = new AbortController();
+    localStorage.removeItem("testportal_login_email");
+    restoreProfile(request.signal)
+      .then((current) => { if (!request.signal.aborted) setProfile(current); })
+      .catch(() => { if (!request.signal.aborted) setAccessToken(null); })
+      .finally(() => { if (!request.signal.aborted) setRestoring(false); });
+    return () => request.abort();
   }, []);
 
-  async function login() {
-    setLoading(true);
-    setError(null);
+  async function login(email: string, password: string, remember: boolean) {
+    setSessionError(null);
     setAccessToken(null);
     try {
       const response = await apiRequest<LoginResponse>("/api/auth/login", {
         method: "POST",
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email, password, remember }),
       });
-      setAccessToken(response.access_token);
-      setProfile(await apiRequest<Profile>("/api/auth/me"));
-      localStorage.setItem("testportal_login_email", email.trim().toLowerCase());
+      if (!remember) setAccessToken(response.access_token);
+      setProfile(await restoreProfile());
     } catch (e) {
       setAccessToken(null);
-      setError(e instanceof Error ? e.message : "Не удалось войти");
-    } finally {
-      setLoading(false);
+      throw e;
     }
   }
 
-  function logout() {
-    setAccessToken(null);
-    sessionStorage.removeItem(PAGE_KEY);
-    setProfile(null);
-    setPassword("");
-    setWallet(null);
-    setHistoryCurrency(null);
-    setPageState("profile");
+  async function logout() {
+    setLeaving(true);
+    setLogoutError(null);
+    try {
+      await closeSession();
+      sessionStorage.removeItem(PAGE_KEY);
+      setProfile(null);
+      setWallet(null);
+      setHistoryCurrency(null);
+      setPageState("profile");
+    } catch {
+      setLogoutError("Не удалось выйти. Попробуйте ещё раз.");
+    } finally {
+      setLeaving(false);
+    }
   }
 
   async function refreshProfile() {
-    const token = getAccessToken();
-    if (!token) return;
+    if (!hasSession()) return;
+    const version = getSessionVersion();
     const updated = await apiRequest<Profile>("/api/auth/me");
-    if (getAccessToken() === token) setProfile(updated);
+    if (getSessionVersion() === version) setProfile(updated);
   }
 
   useEffect(() => {
+    if (userId === undefined) return;
     function refreshOnFocus() {
       void refreshProfile().catch(() => {});
     }
     window.addEventListener("focus", refreshOnFocus);
     return () => window.removeEventListener("focus", refreshOnFocus);
-  }, []);
+  }, [userId]);
 
   if (restoring) {
     return (
-      <div className="login">
-        <p className="muted">Загрузка...</p>
-      </div>
+      <AuthLayout>
+        <p role="status">Загрузка...</p>
+      </AuthLayout>
     );
   }
 
-  if (!profile) {
+  if (!profile || resetToken !== null) {
     return (
-      <div className="login">
-        <div className="card">
-          <h1>TestPortal</h1>
-          <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" />
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && login()}
-            placeholder="Пароль"
-          />
-          <button className="primary" onClick={login} disabled={loading}>
-            {loading ? "Вход..." : "Войти"}
-          </button>
-          {error && <p className="error">{error}</p>}
-        </div>
-      </div>
+      <AuthPage
+        onLogin={login}
+        sessionError={sessionError}
+        resetToken={resetToken}
+        onLeaveReset={async (changed) => {
+          if (changed) {
+            await logout();
+            setSessionError(null);
+          }
+          history.replaceState(history.state, "", location.pathname + location.search);
+          setResetToken(null);
+        }}
+      />
     );
   }
 
@@ -268,7 +284,8 @@ export default function App() {
             )}
             <div className="topbar-account-actions">
               <button onClick={() => { setHistoryCurrency(null); setPage("profile"); }}>Мой профиль</button>
-              <button onClick={logout}>Выйти</button>
+              <button onClick={() => void logout()} disabled={leaving}>Выйти</button>
+              {logoutError && <p className="error" role="alert">{logoutError}</p>}
             </div>
           </div>
         </header>

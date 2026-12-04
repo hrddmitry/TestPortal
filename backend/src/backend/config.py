@@ -1,7 +1,7 @@
 from pathlib import Path
 
 import certifi
-from pydantic import Field, SecretStr, model_validator
+from pydantic import AnyHttpUrl, EmailStr, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL, make_url
 from sqlalchemy.exc import ArgumentError
@@ -32,6 +32,13 @@ class Settings(BaseSettings):
     enable_wallet_module: bool = True
     enable_tasks_module: bool = False
     cron_secret: SecretStr | None = None
+    password_reset_origin: AnyHttpUrl | None = None
+    smtp_host: str | None = None
+    smtp_port: int = Field(default=465, ge=1, le=65535)
+    smtp_ssl: bool = True
+    smtp_user: str | None = None
+    smtp_password: SecretStr | None = None
+    smtp_from: EmailStr | None = None
 
     @model_validator(mode="after")
     def validate_settings(self) -> "Settings":
@@ -45,6 +52,19 @@ class Settings(BaseSettings):
             self._parse_database_url(self.database_dsn)
         elif not (self.postgres_user and self.postgres_password and self.postgres_db):
             raise ValueError("Set DATABASE_URL or the local PostgreSQL settings")
+        origin = self.password_reset_origin
+        if origin is not None:
+            local = origin.host in {"localhost", "127.0.0.1"} and not self.is_vercel_deployment
+            if (
+                (origin.scheme != "https" and not local)
+                or origin.path not in {None, "/"}
+                or any(part is not None for part in (
+                    origin.username, origin.password, origin.query, origin.fragment,
+                ))
+            ):
+                raise ValueError("PASSWORD_RESET_ORIGIN must be the portal origin")
+        if (self.smtp_user is None) != (self.smtp_password is None):
+            raise ValueError("Set SMTP_USER and SMTP_PASSWORD together")
         return self
 
     @property

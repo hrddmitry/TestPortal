@@ -14,6 +14,10 @@ class User(Base):
         primary_key=True, comment="Идентификатор пользователя"
     )
     password_hash: Mapped[str] = mapped_column(comment="Хеш пароля")
+    password_reset_digest: Mapped[str | None] = mapped_column(String(64), deferred=True)
+    password_reset_requested_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), deferred=True,
+    )
     email: Mapped[str] = mapped_column(
         String(255),
         unique=True,

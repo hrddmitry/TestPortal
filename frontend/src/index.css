@@ -11,8 +11,6 @@ button.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
 .card { background: #2a2d3a; border: 1px solid #4a4e5a; border-radius: 12px; padding: 20px; }
 .card input, .card button { background: #20222d; }
 .card button.primary { background: #2563eb; }
-.login { min-height: 100vh; display: grid; place-items: center; }
-.login .card { width: 360px; display: grid; gap: 12px; }
 .shell { --panel-gap: 14px; display: flex; gap: var(--panel-gap); min-height: 100vh; }
 .sidebar { width: 260px; background: var(--panel-bg); padding: 16px 12px; overflow-y: auto; flex-shrink: 0; }
 .brand { padding: 0 8px 10px; }

@@ -1,6 +1,6 @@
 from datetime import date
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from backend.modules.permissions.sections import Level
 
@@ -8,6 +8,7 @@ from backend.modules.permissions.sections import Level
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=8)
+    remember: bool = False
 
 
 class TokenResponse(BaseModel):
@@ -58,3 +59,19 @@ class ProfileUpdate(BaseModel):
 class ChangePasswordRequest(BaseModel):
     current_password: str
     new_password: str = Field(min_length=8)
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str = Field(pattern=r"^[1-9][0-9]{0,9}\.[A-Za-z0-9_-]{43}$")
+    new_password: str = Field(min_length=8, max_length=72)
+
+    @field_validator("new_password")
+    @classmethod
+    def check_password_bytes(cls, password: str) -> str:
+        if len(password.encode("utf-8")) > 72 or "\x00" in password:
+            raise ValueError("Пароль должен занимать не больше 72 байт и не содержать нулевой символ.")
+        return password

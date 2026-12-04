@@ -1,8 +1,13 @@
+import type { Profile } from "./types";
+
 export const API_BASE_URL = "";
 
 const TOKEN_KEY = "testportal_token";
+const SESSION_HEADER = "X-TestPortal-Session";
 
 let unauthorizedHandler: (() => void) | null = null;
+let browserSession: string | null = null;
+let sessionVersion = 0;
 
 export class ApiError extends Error {
   readonly status: number;
@@ -18,6 +23,8 @@ export function setUnauthorizedHandler(handler: (() => void) | null) {
 }
 
 export function setAccessToken(token: string | null) {
+  browserSession = null;
+  sessionVersion++;
   if (token) {
     sessionStorage.setItem(TOKEN_KEY, token);
   } else {
@@ -25,8 +32,41 @@ export function setAccessToken(token: string | null) {
   }
 }
 
-export function getAccessToken(): string | null {
+function getAccessToken(): string | null {
   return sessionStorage.getItem(TOKEN_KEY);
+}
+
+export function getSessionVersion() {
+  return sessionVersion;
+}
+
+export function hasSession() {
+  return browserSession !== null || getAccessToken() !== null;
+}
+
+export async function restoreProfile(signal?: AbortSignal): Promise<Profile> {
+  const version = sessionVersion;
+  const response = await apiResponse("/api/auth/me", { signal });
+  const profile: Profile = await response.json();
+  if (!signal?.aborted && sessionVersion === version) {
+    const restored = response.headers.get(SESSION_HEADER);
+    if (browserSession !== restored) {
+      browserSession = restored;
+      sessionVersion++;
+    }
+  }
+  return profile;
+}
+
+export async function closeSession() {
+  if (browserSession !== null) {
+    try {
+      await apiResponse("/api/auth/logout", { method: "POST" });
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 409) throw error;
+    }
+  }
+  setAccessToken(null);
 }
 
 export async function apiResponse(
@@ -39,8 +79,12 @@ export async function apiResponse(
   }
 
   const token = getAccessToken();
+  const remembered = browserSession;
+  const version = sessionVersion;
   if (token) {
     headers.set("Authorization", `Bearer ${token}`);
+  } else if (remembered !== null) {
+    headers.set(SESSION_HEADER, remembered);
   }
 
   const response = await fetch(`${API_BASE_URL}${path}`, {
@@ -48,7 +92,7 @@ export async function apiResponse(
     headers,
   });
 
-  if (response.status === 401 && token && getAccessToken() === token) {
+  if (response.status === 401 && (token || remembered) && sessionVersion === version) {
     setAccessToken(null);
     unauthorizedHandler?.();
   }
