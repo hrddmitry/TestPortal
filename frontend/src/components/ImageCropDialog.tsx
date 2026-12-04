@@ -15,6 +15,7 @@ type Photo = { x: number; y: number; width: number; height: number };
 export type ImageCrop = { x: number; y: number; size: number };
 type Layout = { photo: Photo; crop: ImageCrop };
 type Mode = "frame" | "photo";
+type Variant = "avatar" | "currency" | "cover";
 type Handle = typeof HANDLES[number];
 type Drag = {
   pointer: number;
@@ -25,6 +26,29 @@ type Drag = {
   mode: Mode;
   handle?: Handle;
 };
+
+const VARIANTS = {
+  avatar: {
+    title: "Обрезка аватара",
+    instruction: "Перетащите рамку или фото. Круг показывает, как будет выглядеть аватар.",
+    preview: null,
+    saveLabel: "Обрезать и сохранить",
+  },
+  currency: {
+    title: "Обрезка иконки валюты",
+    instruction: "Перетащите рамку или изображение, чтобы выбрать область иконки.",
+    preview: { label: "Обрезанная иконка валюты", caption: "Предпросмотр иконки" },
+    saveLabel: "Применить обрезку",
+  },
+  cover: {
+    title: "Обрезка обложки задания",
+    instruction: "Перетащите рамку или изображение, чтобы выбрать область обложки.",
+    preview: { label: "Обрезанная обложка задания", caption: "Предпросмотр обложки" },
+    saveLabel: "Применить обрезку",
+  },
+} satisfies Record<Variant, {
+  title: string; instruction: string; preview: { label: string; caption: string } | null; saveLabel: string;
+}>;
 
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
 
@@ -87,13 +111,13 @@ function stageStyle(x: number, y: number, width: number, height: number) {
 
 export default function ImageCropDialog({ image, variant = "avatar", onClose, onSave }: {
   image: ImageBitmap;
-  variant?: "avatar" | "currency";
+  variant?: Variant;
   onClose: () => void;
   onSave: (crop: ImageCrop) => void | Promise<void>;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const iconPreview = useRef<HTMLCanvasElement>(null);
+  const cropPreview = useRef<HTMLCanvasElement>(null);
   const titleId = useId();
   const hintId = useId();
   const drag = useRef<Drag | null>(null);
@@ -111,7 +135,7 @@ export default function ImageCropDialog({ image, variant = "avatar", onClose, on
     crop.y + crop.size / 2 - top, bottom - crop.y - crop.size / 2,
   );
   const frameStyle = stageStyle(crop.x, crop.y, crop.size, crop.size);
-  const forCurrency = variant === "currency";
+  const { title, instruction, preview, saveLabel } = VARIANTS[variant];
   const sourceScale = image.width / photo.width;
   const sourceX = (crop.x - photo.x) * sourceScale;
   const sourceY = (crop.y - photo.y) * sourceScale;
@@ -130,7 +154,7 @@ export default function ImageCropDialog({ image, variant = "avatar", onClose, on
   }, [image]);
 
   useEffect(() => {
-    const preview = iconPreview.current;
+    const preview = cropPreview.current;
     const context = preview?.getContext("2d");
     if (!preview || !context) return;
     context.clearRect(0, 0, preview.width, preview.height);
@@ -225,13 +249,11 @@ export default function ImageCropDialog({ image, variant = "avatar", onClose, on
       onCancel={(event) => { if (saving) event.preventDefault(); }}
     >
       <div className="profile-dialog-heading">
-        <h2 id={titleId}>{forCurrency ? "Обрезка иконки валюты" : "Обрезка аватара"}</h2>
+        <h2 id={titleId}>{title}</h2>
         <button type="button" disabled={saving} onClick={() => dialog.current?.close()}>Отмена</button>
       </div>
       <p className="image-crop-hint" id={hintId}>
-        {forCurrency
-          ? "Перетащите рамку или изображение, чтобы выбрать область иконки."
-          : "Перетащите рамку или фото. Круг показывает, как будет выглядеть аватар."}
+        {instruction}
       </p>
       <div
         className="image-crop-stage"
@@ -252,7 +274,7 @@ export default function ImageCropDialog({ image, variant = "avatar", onClose, on
         onLostPointerCapture={stopDrag}
       >
         <canvas aria-hidden="true" ref={canvas} style={stageStyle(photo.x, photo.y, photo.width, photo.height)} />
-        <div className="image-crop-mask" data-shape={forCurrency ? "square" : "circle"} aria-hidden="true" style={frameStyle} />
+        <div className="image-crop-mask" data-shape={variant === "avatar" ? "circle" : "square"} aria-hidden="true" style={frameStyle} />
         <div className="image-crop-frame" data-frame aria-hidden="true" style={frameStyle}>
           {HANDLES.map(([x, y], index) => (
             <span
@@ -264,9 +286,9 @@ export default function ImageCropDialog({ image, variant = "avatar", onClose, on
           ))}
         </div>
       </div>
-      {forCurrency && <div className="image-crop-preview">
-        <canvas ref={iconPreview} width={96} height={96} role="img" aria-label="Обрезанная иконка валюты" />
-        <span>Предпросмотр иконки</span>
+      {preview && <div className="image-crop-preview">
+        <canvas ref={cropPreview} width={96} height={96} role="img" aria-label={preview.label} />
+        <span>{preview.caption}</span>
       </div>}
       <fieldset className="image-crop-controls" disabled={saving}>
         <div className="image-crop-mode" role="group" aria-label="Что передвигать">
@@ -286,7 +308,7 @@ export default function ImageCropDialog({ image, variant = "avatar", onClose, on
         </label>
         <div className="image-crop-actions">
           <button type="button" className="primary" onClick={() => void save()}>
-            {saving ? "Сохранение…" : forCurrency ? "Применить обрезку" : "Обрезать и сохранить"}
+            {saving ? "Сохранение…" : saveLabel}
           </button>
           <button type="button" onClick={() => setLayout(initial)}>Сбросить</button>
         </div>

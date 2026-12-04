@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { apiRequest } from "../../api";
+import ImageCropDialog, { type ImageCrop } from "../../components/ImageCropDialog";
 import SubjectPicker from "../../components/SubjectPicker";
 import { FileDrop, LoadState, TaskCard, TaskCover } from "./TaskComponents";
 import {
@@ -10,6 +11,98 @@ import type { Audience, AudienceKind, EditOptions, ManagedTask, Task } from "./t
 type EditorTab = "form" | "settings" | "participants";
 const EDITOR_TABS: [EditorTab, string][] = [["form", "Форма"], ["settings", "Настройки"], ["participants", "Участники"]];
 const EMPTY_AUDIENCE: Audience = { users: [], groups: [], departments: [], positions: [] };
+const COVER_TYPES = ["image/jpeg", "image/gif", "image/png", "image/webp"];
+const MAX_ASSIGNED_USERS = 2000;
+
+async function prepareCover(image: ImageBitmap, crop: ImageCrop, filename: string): Promise<File> {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = Math.min(768, Math.max(1, Math.round(crop.size)));
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Не удалось подготовить обложку.");
+  context.drawImage(image, crop.x, crop.y, crop.size, crop.size, 0, 0, canvas.width, canvas.height);
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+  if (!blob) throw new Error("Не удалось подготовить обложку.");
+  return new File([blob], `${filename.replace(/\.[^.]+$/, "")}.png`, { type: blob.type });
+}
+
+function CoverUpload({ id, file, onChoose, onRemove, disabled, preparing }: {
+  id: number | null; file: File | null; onChoose: (file: File) => void; onRemove: () => void;
+  disabled: boolean; preparing: boolean;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const hint = useId();
+  const [over, setOver] = useState(false);
+  const [error, setError] = useState("");
+  const hasCover = id !== null || file !== null;
+
+  function choose(files: FileList | null) {
+    if (disabled || !files?.length) return;
+    if (files.length > 1) {
+      setError("Выберите одно изображение.");
+      return;
+    }
+
+    const image = files[0];
+    if (!COVER_TYPES.includes(image.type) && !/\.(jpe?g|gif|png|webp)$/i.test(image.name)) {
+      setError("Выберите изображение в формате JPEG, GIF, PNG или WebP.");
+      return;
+    }
+    if (image.size > MAX_FILES_BYTES) {
+      setError("Выберите изображение размером до 50 МБ.");
+      return;
+    }
+
+    setError("");
+    onChoose(image);
+  }
+
+  return <div className="task-image-field">
+    <span className="task-image-label">Изображение</span>
+    <button type="button" className={`task-cover-upload${over ? " task-cover-upload-over" : ""}`}
+      aria-label={hasCover ? "Заменить изображение задания" : "Загрузить изображение задания"}
+      aria-describedby={hint} disabled={disabled} onClick={() => input.current?.click()}
+      onDragOver={(event) => {
+        event.preventDefault();
+        if (!disabled && event.dataTransfer.types.includes("Files")) {
+          event.dataTransfer.dropEffect = "copy";
+          setOver(true);
+        }
+      }}
+      onDragLeave={(event) => {
+        if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) {
+          setOver(false);
+        }
+      }}
+      onDrop={(event) => {
+        event.preventDefault();
+        setOver(false);
+        choose(event.dataTransfer.files);
+      }}>
+      {hasCover ? <TaskCover id={id} file={file} large /> : <span className="task-cover-upload-icon">
+        <svg aria-hidden="true" width="38" height="38" viewBox="0 0 24 24" fill="none"
+          stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M7 18H6a5 5 0 0 1-1-9.9 6.5 6.5 0 0 1 12.6 1.4A4.3 4.3 0 0 1 18 18h-1" />
+          <path d="M12 21v-9m-3 3 3-3 3 3" />
+        </svg>
+      </span>}
+      <span className="task-cover-upload-copy">
+        <span>Перетащите изображение сюда</span>
+        <span className="task-cover-upload-action">{hasCover ? "или нажмите, чтобы заменить" : "или нажмите для загрузки"}</span>
+        <span id={hint}>До 50 МБ · JPEG, GIF, PNG, WebP</span>
+      </span>
+    </button>
+    <input hidden ref={input} type="file" accept={COVER_TYPES.join(",")} disabled={disabled}
+      onChange={(event) => {
+        choose(event.currentTarget.files);
+        event.currentTarget.value = "";
+      }} />
+    {file && <p className="task-image-name">{file.name}</p>}
+    {preparing && <p className="task-image-name muted" role="status">Подготовка изображения…</p>}
+    {error && <p className="error task-image-name" role="alert">{error}</p>}
+    {hasCover && <button type="button" onClick={() => { onRemove(); setError(""); }}
+      disabled={disabled}>Убрать изображение</button>}
+  </div>;
+}
 
 function localDate(value?: string | null) {
   if (!value) return "";
@@ -31,6 +124,10 @@ function AudienceEditor({ audience, options, onChange, disabled }: {
   return <SubjectPicker
     subjects={{ users: choices("users"), departments: choices("departments"), positions: choices("positions"), groups: choices("groups") }}
     subject={kind} selectedIds={audience[kind]} onSubjectChange={setKind} disabled={disabled}
+    bulkSelection={kind === "users" ? {
+      limit: MAX_ASSIGNED_USERS,
+      onChange: (users) => onChange({ ...audience, users }),
+    } : undefined}
     onToggle={(id) => {
       const selected = audience[kind];
       onChange({ ...audience, [kind]: selected.includes(id) ? selected.filter((item) => item !== id) : [...selected, id] });
@@ -56,11 +153,44 @@ function TaskEditor({ task, options, onClose, onSaved }: {
   const [amount, setAmount] = useState(task?.reward?.amount ?? "");
   const [cover, setCover] = useState<File | null>(null);
   const [removeCover, setRemoveCover] = useState(false);
+  const [preparingCover, setPreparingCover] = useState(false);
+  const [coverDraft, setCoverDraft] = useState<{ image: ImageBitmap; filename: string } | null>(null);
+  const pendingCover = useRef<AbortController | null>(null);
   const [materials, setMaterials] = useState<File[]>([]);
   const [removed, setRemoved] = useState<number[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const kept = (task?.materials ?? []).filter(({ id }) => !removed.includes(id));
+  const savingBlocked = busy || preparingCover || coverDraft !== null;
+  const currencyField = useId();
+  const currencyHint = options.currencies.length > 0
+    ? null
+    : options.wallet_enabled === false
+      ? "Модуль кошелька отключён."
+      : "Для награды откройте «Настройки портала» → «Валюты», опубликуйте валюту и включите «Доступно в качестве награды».";
+
+  useEffect(() => () => pendingCover.current?.abort(), []);
+  useEffect(() => () => coverDraft?.image.close(), [coverDraft]);
+
+  async function openCoverCrop(file: File) {
+    pendingCover.current?.abort();
+    const request = new AbortController();
+    pendingCover.current = request;
+    setPreparingCover(true);
+    setError("");
+    try {
+      const image = await createImageBitmap(file);
+      if (request.signal.aborted) {
+        image.close();
+        return;
+      }
+      setCoverDraft({ image, filename: file.name });
+    } catch {
+      if (!request.signal.aborted) setError("Не удалось открыть выбранное изображение.");
+    } finally {
+      if (!request.signal.aborted) setPreparingCover(false);
+    }
+  }
 
   async function save() {
     setError("");
@@ -94,46 +224,27 @@ function TaskEditor({ task, options, onClose, onSaved }: {
     }
   }
 
-  return <form className="task-panel task-editor" onSubmit={(event) => { event.preventDefault(); if (!busy) void save(); }}>
-    <button className="task-back" type="button" disabled={busy} onClick={onClose}>← К списку заданий</button>
+  const form = <form className="task-panel task-editor" onSubmit={(event) => { event.preventDefault(); if (!savingBlocked) void save(); }}>
+    <button className="task-back" type="button" disabled={busy || preparingCover} onClick={onClose}>← К списку заданий</button>
     <div className="task-heading">
       <h2>{task ? "Редактирование задания" : "Создать задание"}</h2>
       <div className="task-actions">
-        <button type="button" disabled={busy} onClick={onClose}>Отмена</button>
-        <button className="primary" type="submit" disabled={busy}>{busy ? "Сохранение…" : "Сохранить"}</button>
+        <button type="button" disabled={busy || preparingCover} onClick={onClose}>Отмена</button>
+        <button className="primary" type="submit" disabled={savingBlocked}>{busy ? "Сохранение…" : "Сохранить"}</button>
       </div>
     </div>
     <div className="task-segments" aria-label="Разделы формы">
       {EDITOR_TABS.map(([key, label]) => <button key={key} type="button" aria-pressed={tab === key}
-        disabled={busy} onClick={() => setTab(key)}>{label}</button>)}
+        disabled={busy || preparingCover} onClick={() => setTab(key)}>{label}</button>)}
     </div>
     {error && <p className="error" role="alert">{error}</p>}
-    <fieldset className="task-fields" disabled={busy}>
+    <fieldset className="task-fields" disabled={busy || preparingCover}>
       {tab === "form" && <>
         <div className="task-editor-main">
-          <div className="task-image-field">
-            {!removeCover && <TaskCover id={task?.cover_id ?? null} file={cover} large />}
-            {cover && <p className="task-image-name">{cover.name}</p>}
-            <label className="field">
-              Изображение
-              <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" onChange={(event) => {
-                const file = event.target.files?.[0];
-                if (!file) return;
-                if (file.size > MAX_FILES_BYTES) {
-                  setError("Выберите изображение размером до 50 МБ.");
-                } else {
-                  setCover(file);
-                  setRemoveCover(false);
-                  setError("");
-                }
-                event.target.value = "";
-              }} />
-            </label>
-            {(cover || (task?.cover_id && !removeCover)) && <button type="button" onClick={() => {
-              setCover(null);
-              setRemoveCover(true);
-            }}>Убрать изображение</button>}
-          </div>
+          <CoverUpload id={removeCover ? null : task?.cover_id ?? null} file={cover}
+            disabled={busy || preparingCover} preparing={preparingCover}
+            onChoose={(file) => void openCoverCrop(file)}
+            onRemove={() => { setCover(null); setRemoveCover(true); }} />
           <div className="task-fields">
             <label className="field">
               Название
@@ -150,16 +261,18 @@ function TaskEditor({ task, options, onClose, onSaved }: {
               </select>
             </label>
             <div className="task-fields-pair">
-              <label className="field">
-                Валюта награды
-                <select value={currency ?? ""} onChange={(event) => setCurrency(Number(event.target.value) || null)}>
+              <div className="field">
+                <label htmlFor={currencyField}>Валюта награды</label>
+                <select id={currencyField} aria-describedby={currencyHint ? `${currencyField}-hint` : undefined}
+                  value={currency ?? ""} onChange={(event) => setCurrency(Number(event.target.value) || null)}>
                   <option value="">Без награды</option>
                   {currency && !options.currencies.some(({ id }) => id === currency) && (
                     <option value={currency}>{task?.reward?.name ?? "Недоступная валюта"}</option>
                   )}
                   {options.currencies.map(({ id, name }) => <option value={id} key={id}>{name}</option>)}
                 </select>
-              </label>
+                {currencyHint && <p className="muted task-field-note" id={`${currencyField}-hint`}>{currencyHint}</p>}
+              </div>
               {currency !== null && <label className="field">
                 Сумма
                 <input value={amount} inputMode="numeric" maxLength={19} onChange={(event) => setAmount(event.target.value)} />
@@ -215,6 +328,16 @@ function TaskEditor({ task, options, onClose, onSaved }: {
       </>}
     </fieldset>
   </form>;
+
+  return <>
+    {form}
+    {coverDraft && <ImageCropDialog variant="cover" image={coverDraft.image}
+      onClose={() => setCoverDraft(null)}
+      onSave={async (crop) => {
+        setCover(await prepareCover(coverDraft.image, crop, coverDraft.filename));
+        setRemoveCover(false);
+      }} />}
+  </>;
 }
 
 export default function ManageTasks() {

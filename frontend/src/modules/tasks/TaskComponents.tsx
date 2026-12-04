@@ -36,9 +36,9 @@ export function TaskCover({ id, large = false, file = null }: { id: number | nul
 
   const className = `task-cover${large ? " task-cover-large" : ""}`;
   if (source && source.id === id && source.file === file) return <img className={className} src={source.url} alt="" />;
-  return <div className={`${className} task-cover-placeholder`} aria-hidden="true">
+  return <span className={`${className} task-cover-placeholder`} aria-hidden="true">
     <span />
-  </div>;
+  </span>;
 }
 
 export function TaskStatusLabel({ status }: { status: TaskStatus }) {

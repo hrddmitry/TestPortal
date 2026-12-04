@@ -116,8 +116,12 @@ def update_template(task_id: PathId, data: TemplateUpdate, db: Db, actor: Manage
 @router.get("/manage/options")
 def edit_options(db: Db, actor: Manager, request: Request):
     options = service.audience_options(db)
-    currencies = available_currencies(db, "reward") if wallet_enabled(request) else []
-    return options | {"currencies": [{"id": item.id, "name": item.name} for item in currencies]}
+    has_wallet = wallet_enabled(request)
+    currencies = available_currencies(db, "reward") if has_wallet else []
+    return options | {
+        "wallet_enabled": has_wallet,
+        "currencies": [{"id": item.id, "name": item.name} for item in currencies],
+    }
 
 
 @router.get("/manage")

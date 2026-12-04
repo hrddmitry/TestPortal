@@ -286,12 +286,69 @@
   overflow-wrap: anywhere;
 }
 
-.task-image-field .task-cover-large {
-  width: 100%;
-  height: 140px;
+.task-image-label {
+  font-size: .875rem;
+  font-weight: 600;
 }
 
-.task-image-field input,
+.task-cover-upload {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  min-height: 260px;
+  align-content: center;
+  justify-items: center;
+  gap: 14px;
+  padding: 18px 12px;
+  border: 1px solid var(--task-border);
+  background: #24252b;
+  color: var(--task-text-muted);
+  text-align: center;
+}
+
+.task-cover-upload:hover:not(:disabled),
+.task-cover-upload-over,
+.task-cover-upload:focus-visible {
+  border-color: #7099f8;
+  background: #273149;
+}
+
+.task-cover-upload:focus-visible {
+  outline: 2px solid #91b4ff;
+  outline-offset: 3px;
+}
+
+.task-cover-upload-icon {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: #2563eb;
+  color: #fff;
+}
+
+.task-cover-upload-copy {
+  display: grid;
+  font-size: .875rem;
+  line-height: 1.4;
+}
+
+.task-cover-upload-action {
+  color: #91b4ff;
+}
+
+.task-cover-upload .task-cover-large {
+  width: min(100%, 140px);
+  height: auto;
+  aspect-ratio: 1;
+}
+
+.task-image-name {
+  margin: 0;
+  font-size: .875rem;
+}
+
 .task-fields select {
   min-width: 0;
   width: 100%;
@@ -300,6 +357,12 @@
 .task-hint {
   margin: -6px 0 4px;
   font-size: .9rem;
+}
+
+.task-field-note {
+  margin: 0;
+  font-size: .875rem;
+  line-height: 1.4;
 }
 
 .task-check {
@@ -424,9 +487,5 @@
   .task-editor-main,
   .task-fields-pair {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .task-editor .task-cover-large {
-    width: min(100%, 250px);
   }
 }

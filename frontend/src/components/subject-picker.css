@@ -26,14 +26,16 @@
   padding: 8px 0;
 }
 
-.assignment-options label {
+.assignment-options label,
+.assignment-select-all {
   display: flex;
   align-items: start;
   gap: 6px;
   overflow-wrap: anywhere;
 }
 
-.assignment-options input[type="checkbox"] {
+.assignment-options input[type="checkbox"],
+.assignment-select-all input[type="checkbox"] {
   flex: none;
   width: 16px;
   height: 16px;

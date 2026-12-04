@@ -55,7 +55,10 @@ export type TaskDetail = Task & { materials: TaskFile[] };
 export type MyTaskDetail = TaskDetail & { mine: Mine; history: Attempt[] };
 export type ManagedTask = TaskDetail & { audience: Audience };
 export type Person = { id: number; name: string };
-export type EditOptions = Record<AudienceKind, Record<string, string>> & { currencies: Person[] };
+export type EditOptions = Record<AudienceKind, Record<string, string>> & {
+  currencies: Person[];
+  wallet_enabled: boolean;
+};
 
 export function errorText(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback;
