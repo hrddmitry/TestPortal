@@ -1,13 +1,19 @@
 from datetime import date
+from hashlib import blake2b, sha256
 from secrets import compare_digest
+from tempfile import SpooledTemporaryFile
+from time import monotonic
 from typing import Annotated
 from urllib.parse import quote
+from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Request, Response
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ValidationError
-from sqlalchemy import select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
+from starlette.background import BackgroundTask
 
 from backend.config import settings
 from backend.core.database import get_db
@@ -18,7 +24,7 @@ from backend.modules.tasks.files import TaskForm, parse_form, preview_mime
 from backend.modules.tasks.models import EXPIRING_STATUSES, Attempt, TaskEvent, TaskFile, TaskTemplate
 from backend.modules.tasks.report import XLSX_MIME, history_xlsx
 from backend.modules.tasks.schemas import LongText, ReviewInput, TaskInput, TemplateInput, TemplateRead, TemplateUpdate
-from backend.modules.users.public_api import User, list_colleague_labels
+from backend.modules.users.public_api import User, colleague_full_name, list_colleague_labels
 from backend.modules.wallet.public_api import WalletConflict, available_currencies, record_transaction
 
 router = APIRouter(prefix="/api/tasks", tags=["tasks"])
@@ -27,6 +33,12 @@ Viewer = Annotated[User, Depends(require_permission("tasks.view"))]
 Manager = Annotated[User, Depends(require_permission("tasks.manage"))]
 Form = Annotated[TaskForm, Depends(parse_form)]
 PathId = Annotated[int, Path(ge=1, le=2_147_483_647)]
+Cursor = Annotated[int | None, Query(ge=1, le=2_147_483_647)]
+PageLimit = Annotated[int | None, Query(ge=1, le=100)]
+Offset = Annotated[int, Query(ge=0, le=2_147_483_647)]
+EXPORT_LOCK_NAMESPACE = 0x5458454C
+EXPORT_SLOTS = 2
+EXPORT_CHUNK_SIZE = 64 * 1024
 
 
 class ArchiveInput(BaseModel):
@@ -48,6 +60,21 @@ def parse_data(model, form: TaskForm):
 
 def wallet_enabled(request: Request) -> bool:
     return request.app.state.optional_modules.get("wallet") == "enabled"
+
+
+def page(rows: list[dict], limit: int | None, *, offset: int | None = None):
+    if limit is None:
+        return rows
+    next_page = None
+    if len(rows) > limit:
+        next_page = rows[limit - 1]["id"] if offset is None else offset + limit
+    return {"items": rows[:limit], "next": next_page}
+
+
+def matches_text(column, term: str):
+    # В локали C PostgreSQL приводит к нижнему регистру только ASCII.
+    russian = "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ"
+    return func.lower(func.translate(column, russian, russian.lower())).contains(term.lower(), autoescape=True)
 
 
 def review_scope(db: Session, actor: User):
@@ -125,9 +152,18 @@ def edit_options(db: Db, actor: Manager, request: Request):
 
 
 @router.get("/manage")
-def management_list(db: Db, actor: Manager, archived: bool = False):
+def management_list(
+    db: Db, actor: Manager, archived: bool = False, before: Cursor = None, limit: PageLimit = None,
+    q: Annotated[str, Query(max_length=150)] = "",
+):
     condition = TaskTemplate.archived_at.is_not(None) if archived else TaskTemplate.archived_at.is_(None)
-    return service.serialize_tasks(db, list(db.scalars(select(TaskTemplate).where(condition).order_by(TaskTemplate.id.desc()))))
+    query = select(TaskTemplate).where(condition)
+    if before is not None:
+        query = query.where(TaskTemplate.id < before)
+    if q.strip():
+        query = query.where(matches_text(TaskTemplate.title, q.strip()))
+    tasks = list(db.scalars(query.order_by(TaskTemplate.id.desc()).limit(limit + 1 if limit is not None else None)))
+    return page(service.serialize_tasks(db, tasks), limit)
 
 
 @router.get("/manage/{task_id}")
@@ -137,9 +173,38 @@ def management_detail(task_id: PathId, db: Db, actor: Manager):
 
 
 @router.post("/manage", status_code=201)
-def create_task(db: Db, actor: Manager, form: Form, request: Request):
+def create_task(
+    db: Db, actor: Manager, form: Form, request: Request,
+    idempotency_key: Annotated[UUID | None, Header()] = None,
+):
     data = parse_data(TaskInput, form)
+    if idempotency_key is not None:
+        fingerprint = sha256()
+        parts = [form.data.encode(), b"1" if form.cover else b"0"]
+        for upload in ([form.cover] if form.cover else []) + form.files:
+            parts.extend((upload.name.encode(), upload.content))
+        for part in parts:
+            fingerprint.update(len(part).to_bytes(8, "big"))
+            fingerprint.update(part)
+        digest = fingerprint.hexdigest()
+        lock_key = int.from_bytes(
+            blake2b(f"tasks:create:{actor.id}:{idempotency_key}".encode(), digest_size=8).digest(),
+            "big", signed=True,
+        )
+        db.execute(text("SET LOCAL lock_timeout = '8s'"))
+        db.execute(select(func.pg_advisory_xact_lock(lock_key)))
+        previous = db.execute(select(TaskTemplate, TaskTemplate.create_request_hash).where(
+            TaskTemplate.created_by_id == actor.id, TaskTemplate.create_request_id == idempotency_key,
+        )).one_or_none()
+        if previous is not None:
+            task, previous_hash = previous
+            if digest != previous_hash:
+                raise HTTPException(409, "Этот ключ уже использован для создания другого задания.")
+            return service.serialize_tasks(db, [task])[0]
     task = service.save_task(db, data, form, actor.id, wallet_enabled=wallet_enabled(request))
+    if idempotency_key is not None:
+        task.create_request_id = idempotency_key
+        task.create_request_hash = digest
     result = service.serialize_tasks(db, [task])[0]
     db.commit()
     return result
@@ -167,23 +232,29 @@ def archive_task(task_id: PathId, data: ArchiveInput, db: Db, actor: Manager):
 
 
 @router.get("/mine")
-def own_tasks(db: Db, actor: Viewer):
-    return service.owned_task_rows(db, actor)
+def own_tasks(db: Db, actor: Viewer, before: Cursor = None, limit: PageLimit = None):
+    return page(service.owned_task_rows(db, actor, before=before, limit=limit + 1 if limit is not None else None), limit)
 
 
 @router.get("/mine/{task_id}")
-def own_task_detail(task_id: PathId, db: Db, actor: Viewer):
-    task = service.get_task(db, task_id, lock=True)
+def own_task_detail(task_id: PathId, db: Db, actor: Viewer, history_limit: PageLimit = None):
+    task = service.get_task(db, task_id)
     eligible = require_own_task(db, actor, task)
     now = service.now_utc()
-    expired = service.expire_attempts(db, task, now, user_id=actor.id)
     state = service.own_state(
         task, service.latest_attempt(db, task.id, actor.id), service.last_approval(db, task.id, actor.id), now, eligible,
     )
-    result = service.task_detail(db, task) | {"mine": state, "history": service.attempt_history(db, task.id, actor.id)}
-    if expired:
-        db.commit()
-    return result
+    return service.task_detail(db, task) | {
+        "mine": state, "history": service.attempt_history(db, task, actor.id, limit=history_limit),
+    }
+
+
+@router.get("/mine/{task_id}/history")
+def own_task_history(task_id: PathId, db: Db, actor: Viewer, before: Cursor = None, limit: PageLimit = 25):
+    task = service.get_task(db, task_id)
+    require_own_task(db, actor, task)
+    return page(service.attempt_history(db, task, actor.id, before=before,
+                limit=limit + 1 if limit is not None else None), limit)
 
 
 @router.post("/mine/{task_id}/take", status_code=201)
@@ -316,12 +387,17 @@ def decide_review(task_id: PathId, attempt_id: PathId, data: ReviewInput, db: Db
 
 
 @router.get("/history/tasks")
-def history_tasks(db: Db, actor: Viewer):
+def history_tasks(db: Db, actor: Viewer, offset: Offset = 0, limit: PageLimit = None,
+                  q: Annotated[str, Query(max_length=150)] = ""):
     scope = review_scope(db, actor)
     query = select(TaskTemplate).where(select(1).where(Attempt.task_id == TaskTemplate.id).exists())
     if scope is not None:
         query = query.where(scope)
-    return [{"id": task.id, "title": task.title} for task in db.scalars(query.order_by(TaskTemplate.title, TaskTemplate.id))]
+    if q.strip():
+        query = query.where(matches_text(TaskTemplate.title, q.strip()))
+    tasks = db.scalars(query.order_by(TaskTemplate.title, TaskTemplate.id).offset(offset)
+                       .limit(limit + 1 if limit is not None else None))
+    return page([{"id": task.id, "title": task.title} for task in tasks], limit, offset=offset)
 
 
 @router.get("/history/export")
@@ -333,34 +409,53 @@ def export_history(db: Db, actor: Viewer, start: date, end: date, tz: Annotated[
         zone = ZoneInfo(tz)
     except (ZoneInfoNotFoundError, ValueError) as exc:
         raise HTTPException(422, "Часовой пояс недоступен.") from exc
-    return Response(
-        history_xlsx(db, start, end, zone, scope),
+    # Транзакционная блокировка ограничивает число генераций во всех экземплярах API.
+    for slot in range(EXPORT_SLOTS):
+        if db.scalar(select(func.pg_try_advisory_xact_lock(EXPORT_LOCK_NAMESPACE, slot))):
+            break
+    else:
+        raise HTTPException(503, "Сейчас формируются другие отчёты. Повторите выгрузку чуть позже.",
+                            headers={"Retry-After": "5"})
+    output = SpooledTemporaryFile(max_size=1024 * 1024, mode="w+b")
+    try:
+        history_xlsx(db, start, end, zone, scope, output)
+        size = output.tell()
+        output.seek(0)
+        db.rollback()
+    except BaseException:
+        output.close()
+        raise
+    return StreamingResponse(
+        iter(lambda: output.read(EXPORT_CHUNK_SIZE), b""),
         media_type=XLSX_MIME,
-        headers={"Content-Disposition": f'attachment; filename="tasks-{start}-{end}.xlsx"'},
+        headers={"Content-Disposition": f'attachment; filename="tasks-{start}-{end}.xlsx"', "Content-Length": str(size)},
+        background=BackgroundTask(output.close),
     )
 
 
 @router.get("/history/{task_id}/people")
-def history_people(task_id: PathId, db: Db, actor: Viewer, q: Annotated[str, Query(max_length=150)] = ""):
+def history_people(
+    task_id: PathId, db: Db, actor: Viewer, q: Annotated[str, Query(max_length=150)] = "",
+    offset: Offset = 0, limit: PageLimit = None,
+):
     task = service.get_task(db, task_id)
     require_review(db, actor, task)
-    people = set(db.scalars(select(Attempt.user_id).where(Attempt.task_id == task.id).distinct()))
-    names = list_colleague_labels(db, active_only=False, user_ids=people)
-    words = q.casefold().split()
-    return [{
-        "id": user_id, "name": name,
-    } for user_id, name in names.items() if user_id in people and all(word in name.casefold() for word in words)][:50]
+    name = func.coalesce(func.nullif(colleague_full_name(), ""), User.email)
+    query = select(User.id, name).where(
+        select(1).where(Attempt.task_id == task.id, Attempt.user_id == User.id).exists(),
+        *(matches_text(name, word) for word in q.split()),
+    ).order_by(name, User.id).offset(offset).limit(limit + 1 if limit is not None else 50)
+    return page([{"id": user_id, "name": label} for user_id, label in db.execute(query)], limit, offset=offset)
 
 
 @router.get("/history/{task_id}/people/{user_id}")
-def history_for_person(task_id: PathId, user_id: PathId, db: Db, actor: Viewer):
-    task = service.get_task(db, task_id, lock=True)
+def history_for_person(
+    task_id: PathId, user_id: PathId, db: Db, actor: Viewer, before: Cursor = None, limit: PageLimit = None,
+):
+    task = service.get_task(db, task_id)
     require_review(db, actor, task)
-    expired = service.expire_attempts(db, task, service.now_utc(), user_id=user_id)
-    result = service.attempt_history(db, task.id, user_id)
-    if expired:
-        db.commit()
-    return result
+    return page(service.attempt_history(db, task, user_id, before=before,
+                limit=limit + 1 if limit is not None else None), limit)
 
 
 @router.get("/files/{file_id}")
@@ -394,6 +489,14 @@ def maintain_tasks(db: Db, authorization: Annotated[str | None, Header()] = None
     secret = settings.cron_secret
     if secret is None or not compare_digest((authorization or "").encode(), f"Bearer {secret.get_secret_value()}".encode()):
         raise HTTPException(401, "Недоступно.")
-    result = service.cleanup(db)
-    db.commit()
-    return result
+    total = {"expired_attempts": 0, "purged_files": 0}
+    until = monotonic() + 10
+    while True:
+        batch = service.cleanup_batch(db)
+        db.commit()
+        for key in total:
+            total[key] += batch[key]
+        if not any(batch.values()):
+            return total | {"budget_exhausted": False}
+        if monotonic() >= until:
+            return total | {"budget_exhausted": True}

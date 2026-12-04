@@ -214,17 +214,18 @@ def expire_attempts(db: Session, task: TaskTemplate, now: datetime, *, user_id: 
     return len(expired)
 
 
-def cleanup(db: Session) -> dict[str, int]:
+def cleanup_batch(db: Session, limit: int = 100) -> dict[str, int]:
     now = now_utc()
     due = select(TaskTemplate).where(
         TaskTemplate.deadline <= now, select(1).where(
             Attempt.task_id == TaskTemplate.id, Attempt.status.in_(EXPIRING_STATUSES),
         ).exists(),
-    ).order_by(TaskTemplate.id).with_for_update(skip_locked=True)
+    ).order_by(TaskTemplate.id).limit(limit).with_for_update(skip_locked=True)
     expired = sum(expire_attempts(db, task, now) for task in db.scalars(due))
-    purged = db.execute(update(TaskFile).where(
+    files = select(TaskFile.id).where(
         TaskFile.expires_at <= now, TaskFile.content.is_not(None),
-    ).values(content=None)).rowcount
+    ).order_by(TaskFile.id).limit(limit).with_for_update(skip_locked=True)
+    purged = db.execute(update(TaskFile).where(TaskFile.id.in_(files)).values(content=None)).rowcount
     return {"expired_attempts": expired, "purged_files": purged}
 
 
@@ -281,33 +282,46 @@ def own_state(task: TaskTemplate, attempt: Attempt | None, approved_at: datetime
     }
 
 
-def attempt_history(db: Session, task_id: int, user_id: int) -> list[dict]:
-    attempts = list(db.scalars(select(Attempt).where(
-        Attempt.task_id == task_id, Attempt.user_id == user_id,
-    ).options(selectinload(Attempt.events).selectinload(TaskEvent.files)).order_by(Attempt.id.desc())))
+def attempt_history(
+    db: Session, task: TaskTemplate, user_id: int, *, before: int | None = None, limit: int | None = None,
+) -> list[dict]:
+    query = select(Attempt).where(Attempt.task_id == task.id, Attempt.user_id == user_id)
+    if before is not None:
+        query = query.where(Attempt.id < before)
+    query = query.options(selectinload(Attempt.events).selectinload(TaskEvent.files)).order_by(Attempt.id.desc()).limit(limit)
     now = now_utc()
-    return [serialize_attempt(attempt, now) for attempt in attempts]
+    return [serialize_attempt(attempt, now, deadline=task.deadline) for attempt in db.scalars(query)]
 
 
-def serialize_attempt(attempt: Attempt, now: datetime) -> dict:
+def serialize_attempt(attempt: Attempt, now: datetime, *, deadline: datetime | None = None) -> dict:
+    events = [{
+        "id": event.id, "kind": event.kind, "comment": event.comment, "occurred_at": event.occurred_at,
+        "actor_id": event.actor_id, "files": [file_metadata(file, now) for file in event.files],
+    } for event in attempt.events]
+    status, changed_at = attempt.status, attempt.changed_at
+    if deadline is not None and deadline <= now and status in EXPIRING_STATUSES:
+        status, changed_at = "expired", max(deadline, changed_at)
+        # Показываем истечение срока до того, как плановая задача запишет событие.
+        events.append({
+            "id": -attempt.id, "kind": status, "comment": "", "occurred_at": changed_at,
+            "actor_id": None, "files": [],
+        })
     return {
-        "id": attempt.id, "user_id": attempt.user_id, "status": attempt.status, "started_at": attempt.started_at,
-        "changed_at": attempt.changed_at, "wallet_transaction_id": attempt.wallet_transaction_id,
-        "events": [{
-            "id": event.id, "kind": event.kind, "comment": event.comment, "occurred_at": event.occurred_at,
-            "actor_id": event.actor_id, "files": [file_metadata(file, now) for file in event.files],
-        } for event in attempt.events],
+        "id": attempt.id, "user_id": attempt.user_id, "status": status, "started_at": attempt.started_at,
+        "changed_at": changed_at, "wallet_transaction_id": attempt.wallet_transaction_id, "events": events,
     }
 
 
-def owned_task_rows(db: Session, actor: User) -> list[dict]:
+def owned_task_rows(
+    db: Session, actor: User, *, before: int | None = None, limit: int | None = None,
+) -> list[dict]:
     now = now_utc()
     audience = audience_condition(db, actor)
     attempts = select(1).where(Attempt.task_id == TaskTemplate.id, Attempt.user_id == actor.id)
     latest_status = select(Attempt.status).where(
         Attempt.task_id == TaskTemplate.id, Attempt.user_id == actor.id,
     ).order_by(Attempt.id.desc()).limit(1).scalar_subquery()
-    tasks = list(db.scalars(select(TaskTemplate).where(
+    query = select(TaskTemplate).where(
         TaskTemplate.published, TaskTemplate.archived_at.is_(None),
         or_(
             and_(or_(TaskTemplate.deadline.is_(None), TaskTemplate.deadline > now), or_(
@@ -315,7 +329,10 @@ def owned_task_rows(db: Session, actor: User) -> list[dict]:
             )),
             latest_status.in_(("in_review", "approved", "failed")),
         ),
-    ).order_by(TaskTemplate.id.desc())))
+    )
+    if before is not None:
+        query = query.where(TaskTemplate.id < before)
+    tasks = list(db.scalars(query.order_by(TaskTemplate.id.desc()).limit(limit)))
     if not tasks:
         return []
     ids = [task.id for task in tasks]
@@ -324,9 +341,9 @@ def owned_task_rows(db: Session, actor: User) -> list[dict]:
         Attempt.task_id.in_(ids), Attempt.user_id == actor.id,
     ).group_by(Attempt.task_id)
     latest = {attempt.task_id: attempt for attempt in db.scalars(select(Attempt).where(Attempt.id.in_(latest_ids)))}
-    approvals = dict(db.execute(select(Attempt.task_id, Attempt.approved_at).where(
+    approvals = dict(db.execute(select(Attempt.task_id, func.max(Attempt.approved_at)).where(
         Attempt.task_id.in_(ids), Attempt.user_id == actor.id, Attempt.approved_at.is_not(None),
-    ).order_by(Attempt.approved_at)).all())
+    ).group_by(Attempt.task_id)).all())
     return [
         row | {"mine": own_state(task, latest.get(task.id), approvals.get(task.id), now, task.id in eligible_ids)}
         for row, task in zip(serialize_tasks(db, tasks), tasks, strict=True)

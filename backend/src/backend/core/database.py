@@ -12,7 +12,8 @@ if settings.is_vercel_deployment:
         connect_args={"prepare_threshold": None},
     )
 else:
-    engine = create_engine(settings.database_url, pool_pre_ping=True)
+    engine = create_engine(settings.database_url, pool_pre_ping=True, pool_timeout=5,
+                           connect_args={"connect_timeout": 5})
 
 class Base(DeclarativeBase):
     pass

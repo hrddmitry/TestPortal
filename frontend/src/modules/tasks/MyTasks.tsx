@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { apiRequest } from "../../api";
-import { AttemptHistory, FileDrop, LoadState, TaskCard, TaskCover, TaskFacts, TaskFileList, TaskStatusLabel } from "./TaskComponents";
-import { PATH, displayDate, errorText, taskForm, useTaskResource } from "./tasks";
-import type { MyTask, MyTaskDetail } from "./tasks";
+import { AttemptHistory, FileDrop, LoadState, TaskCard, TaskCover, TaskFacts, TaskFileList, TaskPagination, TaskStatusLabel } from "./TaskComponents";
+import { PATH, TASK_PAGE_SIZE, displayDate, errorText, taskForm, useTaskPager, useTaskResource } from "./tasks";
+import type { Attempt, MyTask, MyTaskDetail, TaskPage } from "./tasks";
 
 function SubmitDialog({ path, onClose, onSaved }: { path: string; onClose: () => void; onSaved: () => void }) {
   const [text, setText] = useState("");
@@ -21,7 +21,7 @@ function SubmitDialog({ path, onClose, onSaved }: { path: string; onClose: () =>
     setSaving(true);
     setError("");
     try {
-      await apiRequest(path, { method: "POST", body: taskForm({ text }, files) });
+      await apiRequest(path, { method: "POST", body: taskForm({ text }, files), timeoutMs: 120_000 });
       onSaved();
     } catch (failure) {
       setError(errorText(failure, "Не удалось отправить работу."));
@@ -56,12 +56,15 @@ function SubmitDialog({ path, onClose, onSaved }: { path: string; onClose: () =>
   </dialog>;
 }
 
-function MyTaskView({ task, refresh }: { task: MyTaskDetail; refresh: () => void }) {
+function MyTaskView({ task, refresh, revision }: { task: MyTaskDetail; refresh: () => void; revision: number }) {
   const [submitting, setSubmitting] = useState(false);
   const [pending, setPending] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [error, setError] = useState("");
   const path = `${PATH}/mine/${task.id}`;
+  const pager = useTaskPager();
+  const history = useTaskResource<TaskPage<Attempt>>(showHistory ?
+    `${path}/history?limit=${TASK_PAGE_SIZE}${pager.cursor ? `&before=${pager.cursor}` : ""}` : null, revision);
   const attempt = task.mine.attempt_id;
   const inWork = attempt !== null && (task.mine.status === "in_progress" || task.mine.status === "revision");
   const latest = task.history[0];
@@ -113,7 +116,13 @@ function MyTaskView({ task, refresh }: { task: MyTaskDetail; refresh: () => void
       </>}
       <button aria-expanded={showHistory} onClick={() => setShowHistory(!showHistory)}>История</button>
     </div>
-    {showHistory && <AttemptHistory attempts={task.history} />}
+    {showHistory && <>
+      <LoadState loading={history.loading} error={history.error} onRetry={refresh} />
+      {history.data && <>
+        <AttemptHistory attempts={history.data.items} />
+        <TaskPagination pager={pager} next={history.data.next} />
+      </>}
+    </>}
     {submitting && inWork && <SubmitDialog path={`${path}/attempts/${attempt}/submit`}
       onClose={() => setSubmitting(false)} onSaved={() => { setSubmitting(false); refresh(); }} />}
   </div>;
@@ -122,22 +131,17 @@ function MyTaskView({ task, refresh }: { task: MyTaskDetail; refresh: () => void
 export default function MyTasks() {
   const [selected, setSelected] = useState<number | null>(null);
   const [revision, setRevision] = useState(0);
-  const list = useTaskResource<MyTask[]>(selected === null ? `${PATH}/mine` : null, revision);
-  const detail = useTaskResource<MyTaskDetail>(selected !== null ? `${PATH}/mine/${selected}` : null, revision);
+  const pager = useTaskPager();
+  const list = useTaskResource<TaskPage<MyTask>>(selected === null ?
+    `${PATH}/mine?limit=${TASK_PAGE_SIZE}${pager.cursor ? `&before=${pager.cursor}` : ""}` : null, revision, true);
+  const detail = useTaskResource<MyTaskDetail>(selected !== null ? `${PATH}/mine/${selected}?history_limit=1` : null, revision);
 
   function refresh() { setRevision((value) => value + 1); }
 
   useEffect(() => {
-    if (selected !== null) return;
-    function reload() { setRevision((value) => value + 1); }
-    window.addEventListener("focus", reload);
-    return () => window.removeEventListener("focus", reload);
-  }, [selected]);
-
-  useEffect(() => {
     if (!list.data) return;
     const now = Date.now();
-    const upcoming = list.data.flatMap((task) => [task.deadline, task.mine.next_at])
+    const upcoming = list.data.items.flatMap((task) => [task.deadline, task.mine.next_at])
       .filter((date): date is string => date !== null)
       .map((date) => Date.parse(date))
       .filter((timestamp) => timestamp > now);
@@ -150,15 +154,16 @@ export default function MyTasks() {
   if (selected !== null) return <>
     <button className="task-back" onClick={() => { setSelected(null); refresh(); }}>← К моим заданиям</button>
     <LoadState loading={detail.loading} error={detail.error} onRetry={refresh} />
-    {detail.data && <MyTaskView task={detail.data} refresh={refresh} />}
+    {detail.data && <MyTaskView key={detail.data.id} task={detail.data} refresh={refresh} revision={revision} />}
   </>;
 
   return <section>
     <div className="task-heading"><h2>Доступные задания</h2></div>
     <LoadState loading={list.loading} error={list.error} onRetry={refresh} />
-    {list.data?.length === 0 && <p className="muted">Доступных заданий пока нет.</p>}
-    {list.data && <div className="task-grid">{list.data.map((task) => (
+    {list.data?.items.length === 0 && <p className="muted">Доступных заданий пока нет.</p>}
+    {list.data && <div className="task-grid">{list.data.items.map((task) => (
       <TaskCard task={task} key={task.id} onOpen={() => setSelected(task.id)} aside={<TaskStatusLabel status={task.mine.status} />} />
     ))}</div>}
+    <TaskPagination pager={pager} next={list.data?.next ?? null} />
   </section>;
 }

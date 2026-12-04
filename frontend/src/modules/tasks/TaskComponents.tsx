@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { apiResponse } from "../../api";
+import { apiResponse, getSessionVersion } from "../../api";
 import {
   MAX_FILES_BYTES, PATH, STATUS, displayDate, displaySize, downloadObjectUrl, errorText,
 } from "./tasks";
@@ -14,29 +14,83 @@ export function LoadState({ loading, error, onRetry }: { loading: boolean; error
   return loading ? <p className="muted" role="status">Загрузка…</p> : null;
 }
 
-export function TaskCover({ id, large = false, file = null }: { id: number | null; large?: boolean; file?: File | null }) {
+const COVER_CACHE_BYTES = 12 * 1024 * 1024;
+const COVER_CACHE_ENTRIES = 48;
+const COVER_CACHE_TTL = 5 * 60_000;
+let coverCacheSession = -1;
+const coverCache = new Map<number, { blob: Blob; expires: number }>();
+const coverRequests = new Map<number, Promise<Blob>>();
+
+function fetchCover(id: number): Promise<Blob> {
+  const session = getSessionVersion();
+  if (coverCacheSession !== session) {
+    coverCache.clear();
+    coverRequests.clear();
+    coverCacheSession = session;
+  }
+  const cached = coverCache.get(id);
+  if (cached) {
+    coverCache.delete(id);
+    if (cached.expires > Date.now()) {
+      coverCache.set(id, cached);
+      return Promise.resolve(cached.blob);
+    }
+  }
+  const pending = coverRequests.get(id);
+  if (pending) return pending;
+  const request = apiResponse(`${PATH}/files/${id}`, { timeoutMs: 120_000 }).then((response) => response.blob()).then((blob) => {
+    if (getSessionVersion() === session && blob.size <= COVER_CACHE_BYTES) {
+      coverCache.set(id, { blob, expires: Date.now() + COVER_CACHE_TTL });
+      let total = [...coverCache.values()].reduce((sum, item) => sum + item.blob.size, 0);
+      for (const [key, item] of coverCache) {
+        if (coverCache.size <= COVER_CACHE_ENTRIES && total <= COVER_CACHE_BYTES) break;
+        coverCache.delete(key);
+        total -= item.blob.size;
+      }
+    }
+    return blob;
+  }).finally(() => {
+    if (coverRequests.get(id) === request) coverRequests.delete(id);
+  });
+  coverRequests.set(id, request);
+  return request;
+}
+
+export function TaskCover({ id, large = false, file = null, lazy = false }: {
+  id: number | null; large?: boolean; file?: File | null; lazy?: boolean;
+}) {
   const [source, setSource] = useState<{ id: number | null; file: File | null; url: string } | null>(null);
+  const [visible, setVisible] = useState(!lazy || typeof IntersectionObserver === "undefined");
+  const placeholder = useRef<HTMLSpanElement>(null);
   useEffect(() => {
-    if (id === null && file === null) return;
-    const controller = new AbortController();
+    if (visible || id === null || !placeholder.current) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) setVisible(true);
+    }, { rootMargin: "200px" });
+    observer.observe(placeholder.current);
+    return () => observer.disconnect();
+  }, [id, visible]);
+
+  useEffect(() => {
+    if (!visible) return;
+    const image = file ? Promise.resolve(file) : id !== null ? fetchCover(id) : null;
+    if (!image) return;
+    let active = true;
     let url: string | undefined;
-    const image = file ? Promise.resolve(file) : apiResponse(
-      `${PATH}/files/${id}`, { signal: controller.signal },
-    ).then((response) => response.blob());
     image.then((blob) => {
-      if (controller.signal.aborted) return;
+      if (!active) return;
       url = URL.createObjectURL(blob);
       setSource({ id, file, url });
     }).catch(() => {});
     return () => {
-      controller.abort();
+      active = false;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [id, file]);
+  }, [id, file, visible]);
 
   const className = `task-cover${large ? " task-cover-large" : ""}`;
   if (source && source.id === id && source.file === file) return <img className={className} src={source.url} alt="" />;
-  return <span className={`${className} task-cover-placeholder`} aria-hidden="true">
+  return <span ref={placeholder} className={`${className} task-cover-placeholder`} aria-hidden="true">
     <span />
   </span>;
 }
@@ -57,7 +111,7 @@ export function TaskCard({ task, onOpen, aside, details, actionLabel }: {
   task: Task; onOpen: () => void; aside?: ReactNode; details?: ReactNode; actionLabel?: string;
 }) {
   return <button type="button" className="task-card" onClick={onOpen}>
-    <TaskCover id={task.cover_id} />
+    <TaskCover id={task.cover_id} lazy />
     <span className="task-card-main">
       <strong>{task.title}</strong>
       {details}
@@ -83,7 +137,7 @@ export function TaskFileList({ files, mode = "download" }: { files: TaskFile[]; 
     setLoadingFile(file.id);
     setError("");
     try {
-      const response = await apiResponse(`${PATH}/files/${file.id}`);
+      const response = await apiResponse(`${PATH}/files/${file.id}`, { timeoutMs: 120_000 });
       const url = URL.createObjectURL(await response.blob());
       if (tab && !tab.closed && response.headers.get("Content-Disposition")?.startsWith("inline;")) {
         tab.location.replace(url);
@@ -191,5 +245,16 @@ export function AttemptHistory({ attempts }: { attempts: Attempt[] }) {
         </li>)}
       </ol>
     </details>)}
+  </div>;
+}
+export function TaskPagination({ pager, next }: {
+  pager: { index: number; back: () => void; forward: (cursor: number) => void };
+  next: number | null;
+}) {
+  if (pager.index === 0 && next === null) return null;
+  return <div className="task-actions task-pagination" aria-label="Страницы списка">
+    <button disabled={pager.index === 0} onClick={pager.back}>Назад</button>
+    <span className="muted">Страница {pager.index + 1}</span>
+    <button disabled={next === null} onClick={() => { if (next !== null) pager.forward(next); }}>Далее</button>
   </div>;
 }

@@ -4,6 +4,9 @@ export const API_BASE_URL = "";
 
 const TOKEN_KEY = "testportal_token";
 const SESSION_HEADER = "X-TestPortal-Session";
+export const REFRESH_INTERVAL_MS = 60_000;
+
+type ApiOptions = RequestInit & { timeoutMs?: number };
 
 let unauthorizedHandler: (() => void) | null = null;
 let browserSession: string | null = null;
@@ -71,10 +74,11 @@ export async function closeSession() {
 
 export async function apiResponse(
   path: string,
-  options: RequestInit = {},
+  options: ApiOptions = {},
 ): Promise<Response> {
-  const headers = new Headers(options.headers);
-  if (!headers.has("Content-Type") && !(options.body instanceof FormData)) {
+  const { timeoutMs, signal, ...request } = options;
+  const headers = new Headers(request.headers);
+  if (!headers.has("Content-Type") && !(request.body instanceof FormData)) {
     headers.set("Content-Type", "application/json");
   }
 
@@ -87,10 +91,18 @@ export async function apiResponse(
     headers.set(SESSION_HEADER, remembered);
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...options,
-    headers,
-  });
+  const deadline = AbortSignal.timeout(timeoutMs ?? 30_000);
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...request, headers, signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
+    });
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    throw new ApiError(503, deadline.aborted
+      ? "Сервер отвечает слишком долго. Повторите попытку."
+      : "Соединение с порталом недоступно. Повторите попытку.");
+  }
 
   if (response.status === 401 && (token || remembered) && sessionVersion === version) {
     setAccessToken(null);
@@ -103,13 +115,15 @@ export async function apiResponse(
     const message = Array.isArray(detail)
       ? detail.map((item: { msg: string }) => item.msg).join("; ")
       : detail;
-    throw new ApiError(response.status, message ?? `Request failed: ${response.status}`);
+    throw new ApiError(response.status, message ?? (response.status >= 500
+      ? "Сервис временно недоступен. Повторите попытку."
+      : `Запрос завершился с ошибкой ${response.status}.`));
   }
 
   return response;
 }
 
-export async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
+export async function apiRequest<T>(path: string, options: ApiOptions = {}): Promise<T> {
   const response = await apiResponse(path, options);
   return response.status === 204 ? undefined as T : (await response.json()) as T;
 }

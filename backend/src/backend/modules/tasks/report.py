@@ -1,6 +1,6 @@
 from datetime import date, datetime, time, timedelta
-from io import BytesIO
 from textwrap import wrap
+from typing import BinaryIO
 from zoneinfo import ZoneInfo
 
 from openpyxl import Workbook
@@ -102,7 +102,8 @@ def wrapped_lines(value: str | None, width: int) -> int:
     return sum(max(1, len(wrap(line, width))) for line in value.splitlines())
 
 
-def history_xlsx(db: Session, start: date, end: date, zone: ZoneInfo, scope: ColumnElement[bool] | None) -> bytes:
+def history_xlsx(db: Session, start: date, end: date, zone: ZoneInfo, scope: ColumnElement[bool] | None,
+                 output: BinaryIO) -> None:
     book = Workbook(write_only=True)
     book.calculation = CalcProperties(calcMode="autoNoTable", iterate=True, iterateCount=100, iterateDelta=0.001)
     index = row_number = 1
@@ -134,6 +135,4 @@ def history_xlsx(db: Session, start: date, end: date, zone: ZoneInfo, scope: Col
                 data_cell(sheet, str(row.transaction_id) if row.transaction_id is not None else None, number=True),
             ])
     sheet.auto_filter.ref = f"A1:J{row_number}"
-    with BytesIO() as output:
-        book.save(output)
-        return output.getvalue()
+    book.save(output)

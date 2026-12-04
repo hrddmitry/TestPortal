@@ -1,5 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
+  ApiError,
+  REFRESH_INTERVAL_MS,
   apiRequest,
   closeSession,
   getSessionVersion,
@@ -32,6 +34,8 @@ export default function App() {
   const [sessionError, setSessionError] = useState<string | null>(null);
   const [resetToken, setResetToken] = useState(readResetToken);
   const [restoring, setRestoring] = useState(true);
+  const [restoreError, setRestoreError] = useState<string | null>(null);
+  const [restoreAttempt, setRestoreAttempt] = useState(0);
   const [logoutError, setLogoutError] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -39,6 +43,8 @@ export default function App() {
   const [wallet, setWallet] = useState<{ userId: number; contents: Wallet } | null>(null);
   const [walletRevision, setWalletRevision] = useState(0);
   const [historyCurrency, setHistoryCurrency] = useState<number | null>(null);
+  const profileFetched = useRef(0);
+  const profileRequest = useRef<Promise<void> | null>(null);
   const userId = profile?.id;
   const [selectedPage, setPageState] = useState(
     () => sessionStorage.getItem(PAGE_KEY) ?? "profile",
@@ -62,19 +68,21 @@ export default function App() {
 
   useEffect(() => {
     if (!modules.wallet || userId === undefined) return;
-    let controller: AbortController | undefined;
+    const request = new AbortController();
+    let fetched = 0;
+    let pending = false;
     function refreshWallet() {
-      controller?.abort();
-      const request = new AbortController();
-      controller = request;
+      if (pending || Date.now() - fetched < REFRESH_INTERVAL_MS) return;
+      pending = true;
+      fetched = Date.now();
       apiRequest<Wallet>("/api/wallet/me", { signal: request.signal }).then((contents) => {
         if (!request.signal.aborted && userId !== undefined) setWallet({ userId, contents });
-      }).catch(() => {});
+      }).catch(() => {}).finally(() => { pending = false; });
     }
     refreshWallet();
     window.addEventListener("focus", refreshWallet);
     return () => {
-      controller?.abort();
+      request.abort();
       window.removeEventListener("focus", refreshWallet);
     };
   }, [modules.wallet, userId, walletRevision]);
@@ -86,6 +94,7 @@ export default function App() {
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
+      profileFetched.current = 0;
       setProfile(null);
       setWallet(null);
       setHistoryCurrency(null);
@@ -98,23 +107,39 @@ export default function App() {
     const request = new AbortController();
     localStorage.removeItem("testportal_login_email");
     restoreProfile(request.signal)
-      .then((current) => { if (!request.signal.aborted) setProfile(current); })
-      .catch(() => { if (!request.signal.aborted) setAccessToken(null); })
+      .then((current) => {
+        if (request.signal.aborted) return;
+        profileFetched.current = Date.now();
+        setProfile(current);
+      })
+      .catch((error: unknown) => {
+        if (request.signal.aborted) return;
+        if (error instanceof ApiError && error.status >= 500) setRestoreError(error.message);
+        else setAccessToken(null);
+      })
       .finally(() => { if (!request.signal.aborted) setRestoring(false); });
     return () => request.abort();
-  }, []);
+  }, [restoreAttempt]);
 
   async function login(email: string, password: string, remember: boolean) {
     setSessionError(null);
     setAccessToken(null);
+    let authenticated = false;
     try {
       const response = await apiRequest<LoginResponse>("/api/auth/login", {
         method: "POST",
         body: JSON.stringify({ email, password, remember }),
       });
+      authenticated = true;
       if (!remember) setAccessToken(response.access_token);
-      setProfile(await restoreProfile());
+      const current = await restoreProfile();
+      profileFetched.current = Date.now();
+      setProfile(current);
     } catch (e) {
+      if (authenticated && e instanceof ApiError && e.status >= 500) {
+        setRestoreError(e.message);
+        return;
+      }
       setAccessToken(null);
       throw e;
     }
@@ -140,14 +165,22 @@ export default function App() {
   async function refreshProfile() {
     if (!hasSession()) return;
     const version = getSessionVersion();
-    const updated = await apiRequest<Profile>("/api/auth/me");
-    if (getSessionVersion() === version) setProfile(updated);
+    profileFetched.current = Date.now();
+    const request = apiRequest<Profile>("/api/auth/me").then((updated) => {
+      if (profileRequest.current === request && getSessionVersion() === version) setProfile(updated);
+    }).finally(() => {
+      if (profileRequest.current === request) profileRequest.current = null;
+    });
+    profileRequest.current = request;
+    return request;
   }
 
   useEffect(() => {
     if (userId === undefined) return;
     function refreshOnFocus() {
-      void refreshProfile().catch(() => {});
+      if (!profileRequest.current && Date.now() - profileFetched.current >= REFRESH_INTERVAL_MS) {
+        void refreshProfile().catch(() => {});
+      }
     }
     window.addEventListener("focus", refreshOnFocus);
     return () => window.removeEventListener("focus", refreshOnFocus);
@@ -159,6 +192,17 @@ export default function App() {
         <p role="status">Загрузка...</p>
       </AuthLayout>
     );
+  }
+
+  if (restoreError) {
+    return <AuthLayout>
+      <p className="error" role="alert">{restoreError}</p>
+      <button type="button" className="primary" onClick={() => {
+        setRestoreError(null);
+        setRestoring(true);
+        setRestoreAttempt((attempt) => attempt + 1);
+      }}>Повторить</button>
+    </AuthLayout>;
   }
 
   if (!profile || resetToken !== null) {

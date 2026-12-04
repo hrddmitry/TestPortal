@@ -4,8 +4,9 @@ from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from sqlalchemy import text
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import OperationalError, SQLAlchemyError, TimeoutError as DatabaseTimeout
 from sqlalchemy.orm import Session
 
 from backend.core.database import get_db
@@ -28,6 +29,18 @@ if not settings.is_vercel_deployment:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+    )
+
+
+@app.exception_handler(OperationalError)
+@app.exception_handler(DatabaseTimeout)
+async def unavailable_database(request: Request, error: OperationalError | DatabaseTimeout):
+    sqlstate = getattr(getattr(error, "orig", None), "sqlstate", None)
+    logger.warning("Ошибка работы с базой на %s (%s)", request.url.path, sqlstate or type(error).__name__)
+    return JSONResponse(
+        {"detail": "База данных временно недоступна. Повторите попытку."},
+        status_code=503,
+        headers={"Retry-After": "3"},
     )
 
 

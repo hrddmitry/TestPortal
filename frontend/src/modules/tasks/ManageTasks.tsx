@@ -2,11 +2,11 @@ import { useEffect, useId, useRef, useState } from "react";
 import { apiRequest } from "../../api";
 import ImageCropDialog, { type ImageCrop } from "../../components/ImageCropDialog";
 import SubjectPicker from "../../components/SubjectPicker";
-import { FileDrop, LoadState, TaskCard, TaskCover } from "./TaskComponents";
+import { FileDrop, LoadState, TaskCard, TaskCover, TaskPagination } from "./TaskComponents";
 import {
-  MAX_FILES_BYTES, PATH, displayDate, errorText, taskForm, useTaskResource,
+  MAX_FILES_BYTES, PATH, TASK_PAGE_SIZE, displayDate, errorText, taskForm, useTaskPager, useTaskResource, useTaskSearch,
 } from "./tasks";
-import type { Audience, AudienceKind, EditOptions, ManagedTask, Task } from "./tasks";
+import type { Audience, AudienceKind, EditOptions, ManagedTask, Task, TaskPage } from "./tasks";
 
 type EditorTab = "form" | "settings" | "participants";
 const EDITOR_TABS: [EditorTab, string][] = [["form", "Форма"], ["settings", "Настройки"], ["participants", "Участники"]];
@@ -157,6 +157,7 @@ function TaskEditor({ task, options, onClose, onSaved }: {
   const [coverDraft, setCoverDraft] = useState<{ image: ImageBitmap; filename: string } | null>(null);
   const pendingCover = useRef<AbortController | null>(null);
   const [materials, setMaterials] = useState<File[]>([]);
+  const creation = useRef<{ key: string; details: string; materials: File[]; cover: File | null } | null>(null);
   const [removed, setRemoved] = useState<number[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -206,7 +207,7 @@ function TaskEditor({ task, options, onClose, onSaved }: {
     }
     setBusy(true);
     try {
-      const body = taskForm({
+      const payload = {
         version: task?.version,
         title, description, responsible_id: responsible, published,
         deadline: deadline ? (task?.deadline && localDate(task.deadline) === deadline ? task.deadline : new Date(deadline).toISOString()) : null,
@@ -214,8 +215,19 @@ function TaskEditor({ task, options, onClose, onSaved }: {
         cooldown_unit: repeatable && cooldown ? unit : null,
         all_users: allUsers, audience,
         currency_id: currency, reward_amount: currency ? amount : null, remove_cover: removeCover, remove_materials: removed,
-      }, materials, cover);
-      await apiRequest<Task>(task ? `${PATH}/manage/${task.id}` : `${PATH}/manage`, { method: task ? "PUT" : "POST", body });
+      };
+      let headers: HeadersInit | undefined;
+      if (!task) {
+        const details = JSON.stringify(payload);
+        const previous = creation.current;
+        const key = previous?.details === details && previous.materials === materials && previous.cover === cover
+          ? previous.key : crypto.randomUUID();
+        creation.current = { key, details, materials, cover };
+        headers = { "Idempotency-Key": key };
+      }
+      await apiRequest<Task>(task ? `${PATH}/manage/${task.id}` : `${PATH}/manage`, {
+        method: task ? "PUT" : "POST", body: taskForm(payload, materials, cover), headers, timeoutMs: 120_000,
+      });
       onSaved();
     } catch (failure) {
       setError(errorText(failure, "Не удалось сохранить задание."));
@@ -348,7 +360,11 @@ export default function ManageTasks() {
   const [revision, setRevision] = useState(0);
   const [archiving, setArchiving] = useState(false);
   const [failure, setFailure] = useState("");
-  const catalog = useTaskResource<Task[]>(!editing && selected === null ? `${PATH}/manage?archived=${archived}` : null, revision);
+  const search = useTaskSearch(query);
+  const pager = useTaskPager(`${archived}:${search}`);
+  const catalog = useTaskResource<TaskPage<Task>>(!editing && selected === null ?
+    `${PATH}/manage?archived=${archived}&limit=${TASK_PAGE_SIZE}&q=${encodeURIComponent(search)}${pager.cursor ? `&before=${pager.cursor}` : ""}` :
+    null, revision);
   const details = useTaskResource<ManagedTask>(selected !== null ? `${PATH}/manage/${selected}` : null, revision);
   const options = useTaskResource<EditOptions>(editing ? `${PATH}/manage/options` : null, revision);
 
@@ -370,7 +386,8 @@ export default function ManageTasks() {
 
   if (editing) {
     if (options.data && (selected === null || details.data)) {
-      return <TaskEditor task={details.data ?? null} options={options.data} onClose={close} onSaved={close} />;
+      return <TaskEditor task={details.data ?? null} options={options.data} onClose={close}
+        onSaved={() => { if (selected === null) pager.reset(); close(); }} />;
     }
     return <><button className="task-back" onClick={close}>← К списку заданий</button>
       <LoadState loading={options.loading || details.loading} error={options.error || details.error} onRetry={reload} /></>;
@@ -398,17 +415,16 @@ export default function ManageTasks() {
     </>;
   }
 
-  const search = query.trim().toLocaleLowerCase("ru");
-  const tasks = catalog.data?.filter((task) => task.title.toLocaleLowerCase("ru").includes(search));
+  const tasks = catalog.data?.items;
   return <section>
     <div className="task-heading">
       <h2>{archived ? "Архив заданий" : "Все задания"}</h2>
-      <button onClick={() => { setArchived(!archived); setQuery(""); }}>{archived ? "К действующим заданиям" : "Архив"}</button>
+      <button onClick={() => { pager.reset(); setArchived(!archived); setQuery(""); }}>{archived ? "К действующим заданиям" : "Архив"}</button>
     </div>
     <div className="task-toolbar">
       {!archived && <button className="primary" onClick={() => setEditing(true)}>Создать задание</button>}
-      <input type="search" aria-label="Поиск по названию" placeholder="Поиск по названию" value={query}
-        onChange={(event) => setQuery(event.target.value)} />
+      <input type="search" aria-label="Поиск по названию" placeholder="Поиск по названию" value={query} maxLength={150}
+        onChange={(event) => { pager.reset(); setQuery(event.target.value); }} />
     </div>
     <LoadState loading={catalog.loading} error={catalog.error} onRetry={reload} />
     {tasks?.length === 0 && <p className="muted">{query.trim() ? "Задания не найдены." : "Заданий пока нет."}</p>}
@@ -416,5 +432,6 @@ export default function ManageTasks() {
       onOpen={() => setSelected(task.id)} aside={<span className="task-status">
         {task.archived_at ? "В архиве" : !task.published ? "Снято с публикации" : task.expired ? "Неактивно" : "Опубликовано"}
       </span>} />)}</div>}
+    <TaskPagination pager={pager} next={catalog.data?.next ?? null} />
   </section>;
 }

@@ -61,7 +61,8 @@ def resolve_access(db: Session, user: User, *, include_inactive_groups: bool = F
     names = set()
     for code in codes:
         name = registered.get(code, "").strip()
-        if not name or name == code:
+        # Старые записи могли потерять кириллицу при импорте названий.
+        if not name or name == code or "??" in name or "\ufffd" in name:
             name = BUILTIN_NAMES.get(code)
         if name:
             names.add(name)

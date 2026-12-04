@@ -1,8 +1,9 @@
 from datetime import datetime
+from uuid import UUID
 
 from sqlalchemy import (
     BigInteger, CheckConstraint, Column, DateTime, ForeignKey, Index, Integer,
-    LargeBinary, String, Table, func, text,
+    LargeBinary, String, Table, Uuid, func, text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -12,6 +13,12 @@ from backend.core.database import Base
 
 class TaskTemplate(Base):
     __tablename__ = "tasks_templates"
+    __table_args__ = (
+        Index(
+            "uq_tasks_create_request", "created_by_id", "create_request_id", unique=True,
+            postgresql_where=text("create_request_id IS NOT NULL"),
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     title: Mapped[str] = mapped_column(String(120))
@@ -19,6 +26,8 @@ class TaskTemplate(Base):
     created_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     version: Mapped[int] = mapped_column(server_default=text("1"))
+    create_request_id: Mapped[UUID | None] = mapped_column(Uuid, deferred=True)
+    create_request_hash: Mapped[str | None] = mapped_column(String(64), deferred=True)
     # Сохранённые в ранней версии теги больше не участвуют в работе модуля.
     tags: Mapped[list[str]] = mapped_column(ARRAY(String(40)), server_default="{}", deferred=True)
     published: Mapped[bool] = mapped_column(server_default=text("false"))

@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { apiRequest } from "../../api";
+import { useEffect, useRef, useState } from "react";
+import { apiRequest, REFRESH_INTERVAL_MS } from "../../api";
 import type { Subject } from "../../components/SubjectPicker";
 
 export const PATH = "/api/tasks";
@@ -54,6 +54,29 @@ export type MyTask = Task & { mine: Mine };
 export type TaskDetail = Task & { materials: TaskFile[] };
 export type MyTaskDetail = TaskDetail & { mine: Mine; history: Attempt[] };
 export type ManagedTask = TaskDetail & { audience: Audience };
+export type TaskPage<T> = { items: T[]; next: number | null };
+export const TASK_PAGE_SIZE = 25;
+
+export function useTaskPager(scope = "") {
+  const [state, setState] = useState<{ scope: string; cursors: number[] }>({ scope, cursors: [] });
+  const cursors = state.scope === scope ? state.cursors : [];
+  return {
+    cursor: cursors.at(-1),
+    index: cursors.length,
+    back: () => setState({ scope, cursors: cursors.slice(0, -1) }),
+    forward: (cursor: number) => setState({ scope, cursors: [...cursors, cursor] }),
+    reset: () => setState({ scope, cursors: [] }),
+  };
+}
+
+export function useTaskSearch(query: string) {
+  const [search, setSearch] = useState(query.trim());
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSearch(query.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+  return search;
+}
 export type Person = { id: number; name: string };
 export type EditOptions = Record<AudienceKind, Record<string, string>> & {
   currencies: Person[];
@@ -64,22 +87,47 @@ export function errorText(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback;
 }
 
-export function useTaskResource<T>(path: string | null, revision = 0) {
+export function useTaskResource<T>(path: string | null, revision = 0, refreshOnFocus = false) {
   const [response, setResponse] = useState<{ path: string; revision: number; data?: T; error?: string }>();
-  const current = response?.path === path && response.revision === revision ? response : null;
+  const [focusRevision, setFocusRevision] = useState(0);
+  const inFlight = useRef(false);
+  const attemptedAt = useRef(0);
+  const current = response?.path === path ? response : null;
 
   useEffect(() => {
     if (!path) return;
     const request = new AbortController();
+    attemptedAt.current = Date.now();
+    inFlight.current = true;
     apiRequest<T>(path, { signal: request.signal }).then((data) => {
       if (!request.signal.aborted) setResponse({ path, revision, data });
     }).catch((failure) => {
-      if (!request.signal.aborted) setResponse({ path, revision, error: errorText(failure, "Не удалось загрузить данные.") });
+      if (!request.signal.aborted) setResponse((previous) => ({
+        path, revision, data: previous?.path === path ? previous.data : undefined,
+        error: errorText(failure, "Не удалось загрузить данные."),
+      }));
+    }).finally(() => {
+      if (!request.signal.aborted) inFlight.current = false;
     });
-    return () => request.abort();
-  }, [path, revision]);
+    return () => {
+      inFlight.current = false;
+      request.abort();
+    };
+  }, [path, revision, focusRevision]);
 
-  return { data: current?.data, error: current?.error, loading: path !== null && !current };
+  useEffect(() => {
+    if (!path || !refreshOnFocus) return;
+    function reload() {
+      if (inFlight.current || Date.now() - attemptedAt.current < REFRESH_INTERVAL_MS) return;
+      attemptedAt.current = Date.now();
+      setFocusRevision((value) => value + 1);
+    }
+    window.addEventListener("focus", reload);
+    return () => window.removeEventListener("focus", reload);
+  }, [path, refreshOnFocus]);
+
+  const error = current?.revision === revision ? current?.error : undefined;
+  return { data: current?.data, error, loading: path !== null && current?.data === undefined && !error };
 }
 
 const DATE = new Intl.DateTimeFormat("ru", { dateStyle: "medium", timeStyle: "short" });
