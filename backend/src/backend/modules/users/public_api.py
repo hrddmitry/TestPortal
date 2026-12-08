@@ -4,6 +4,7 @@ from typing import Literal
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
+from backend.core.search import matches_text
 from backend.modules.users.crud import get_user as get_colleague
 from backend.modules.users.models import User
 
@@ -14,6 +15,28 @@ def colleague_full_name():
     return func.concat_ws(
         " ", func.nullif(func.trim(User.last_name), ""), func.nullif(func.trim(User.first_name), ""),
     )
+
+
+def matching_colleague_ids(term: str):
+    return select(User.id).where(or_(matches_text(colleague_full_name(), term), matches_text(User.email, term)))
+
+
+@dataclass(frozen=True)
+class ColleagueCard:
+    name: str
+    avatar: str | None
+    department_id: int | None
+    position_id: int | None
+
+
+def colleague_cards(db: Session, user_ids: set[int]) -> dict[int, ColleagueCard]:
+    name = func.coalesce(func.nullif(colleague_full_name(), ""), User.email)
+    return {
+        user_id: ColleagueCard(label, avatar, department, position)
+        for user_id, label, avatar, department, position in db.execute(
+            select(User.id, name, User.avatar, User.department_id, User.position_id).where(User.id.in_(user_ids)),
+        )
+    }
 
 
 def list_colleague_labels(

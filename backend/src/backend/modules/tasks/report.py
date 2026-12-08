@@ -5,30 +5,24 @@ from zoneinfo import ZoneInfo
 
 from openpyxl import Workbook
 from openpyxl.cell import WriteOnlyCell
-from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 from openpyxl.workbook.properties import CalcProperties
 from sqlalchemy import ColumnElement, and_, select
 from sqlalchemy.orm import Session
 
+from backend.core.xlsx import EXCEL_ROWS, data_cell
 from backend.modules.tasks.models import Attempt, TaskEvent, TaskTemplate
 from backend.modules.users.public_api import User, colleague_full_name
 from backend.modules.wallet.public_api import reporting_transactions
 
-XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 HEADERS = (
     "ID пользователя", "Дата взятия задания в работу", "Фамилия Имя", "Баланс до", "Сумма награды за задание",
     "Баланс после", "Название задания", "Комментарий", "Название валюты", "ID транзакции",
 )
 COLUMN_WIDTHS = (19, 34, 30, 21, 31, 21, 42, 60, 25, 23)
-EXCEL_ROWS = 1_048_576
-EXCEL_EXACT_INTEGER = 999_999_999_999_999
-BODY_FONT = Font(name="Helvetica Neue", size=10, color="243446")
 HEADER_FONT = Font(name="Helvetica Neue", size=10, bold=True, color="233B50")
 HEADER_FILL = PatternFill(fill_type="solid", fgColor="F2F2F2")
-TEXT_ALIGNMENT = Alignment(vertical="center", wrap_text=True)
-NUMBER_ALIGNMENT = Alignment(horizontal="right", vertical="center")
 
 
 def history_rows(db: Session, start: date, end: date, zone: ZoneInfo, scope: ColumnElement[bool] | None):
@@ -76,24 +70,6 @@ def new_sheet(book: Workbook, index: int):
         cells.append(cell)
     sheet.append(cells)
     return sheet
-
-
-def data_cell(sheet, value, *, number: bool = False):
-    if value is None:
-        return None
-    if isinstance(value, int) and abs(value) > EXCEL_EXACT_INTEGER:
-        value = str(value)
-    if isinstance(value, str):
-        value = ILLEGAL_CHARACTERS_RE.sub("", value)
-    cell = WriteOnlyCell(sheet, value=value)
-    cell.font = BODY_FONT
-    cell.alignment = NUMBER_ALIGNMENT if number else TEXT_ALIGNMENT
-    if isinstance(value, str):
-        # Комментарии и названия остаются текстом, даже когда начинаются со знака формулы.
-        cell.data_type = "s"
-    elif isinstance(value, date):
-        cell.number_format = "dd.mm.yyyy"
-    return cell
 
 
 def wrapped_lines(value: str | None, width: int) -> int:

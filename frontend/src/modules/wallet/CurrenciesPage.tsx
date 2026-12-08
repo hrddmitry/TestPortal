@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { apiRequest } from "../../api";
-import ImageCropDialog, { type ImageCrop } from "../../components/ImageCropDialog";
+import ImageCropDialog from "../../components/ImageCropDialog";
+import { drawImageCrop } from "../../components/image-crop";
+import type { ImageCrop } from "../../components/image-crop";
 import { CurrencyIcon, WalletDialog } from "./WalletUI";
 import { walletError } from "./wallet";
 import type { Currency, CurrencyForm } from "./wallet";
@@ -32,7 +34,7 @@ function prepareIcon(image: ImageBitmap, crop: ImageCrop): string {
   canvas.width = canvas.height = 96;
   const context = canvas.getContext("2d");
   if (!context) throw new Error("Не удалось подготовить иконку.");
-  context.drawImage(image, crop.x, crop.y, crop.size, crop.size, 0, 0, canvas.width, canvas.height);
+  drawImageCrop(context, image, crop);
   const png = canvas.toDataURL("image/png").split(",")[1];
   if (!png) throw new Error("Не удалось подготовить иконку.");
   return png;

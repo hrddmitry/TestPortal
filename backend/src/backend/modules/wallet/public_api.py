@@ -19,12 +19,31 @@ class WalletConflict(Exception):
     pass
 
 
+def balance_amount(db: Session, user_id: int, currency_id: int) -> int:
+    return db.scalar(select(Balance.amount).where(Balance.user_id == user_id, Balance.currency_id == currency_id)) or 0
+
+
+def _available_for(purpose: Purpose):
+    return Currency.published, Currency.archived_at.is_(None), PURPOSE_COLUMNS[purpose]
+
+
 def available_currencies(db: Session, purpose: Purpose) -> list[Currency]:
     return list(db.scalars(
         select(Currency)
-        .where(Currency.published, Currency.archived_at.is_(None), PURPOSE_COLUMNS[purpose])
+        .where(*_available_for(purpose))
         .order_by(Currency.name, Currency.id)
     ))
+
+
+def available_currency_ids(purpose: Purpose, currency_id: int | None = None):
+    statement = select(Currency.id).where(*_available_for(purpose))
+    return statement if currency_id is None else statement.where(Currency.id == currency_id)
+
+
+def available_currency_labels(db: Session, purpose: Purpose) -> dict[int, str]:
+    return dict(db.execute(
+        select(Currency.id, Currency.name).where(*_available_for(purpose)).order_by(Currency.name, Currency.id)
+    ).all())
 
 
 def currency_labels(db: Session, currency_ids: set[int]) -> dict[int, str]:

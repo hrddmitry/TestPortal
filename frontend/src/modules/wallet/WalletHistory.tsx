@@ -11,7 +11,7 @@ interface HistoryPage {
 }
 
 const dateFormat = new Intl.DateTimeFormat("ru", { dateStyle: "short", timeStyle: "short" });
-const SOURCE_NAMES: Record<string, string> = { manual: "Ручная операция" };
+const SOURCE_NAMES: Record<string, string> = { manual: "Ручная операция", store: "Покупка в магазине" };
 
 export default function WalletHistory({ path, initialCurrency = null, onReverse }: {
   path: string;

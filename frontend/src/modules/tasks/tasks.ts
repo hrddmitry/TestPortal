@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from "react";
-import { apiRequest, REFRESH_INTERVAL_MS } from "../../api";
+import { useEffect, useState } from "react";
 import type { Subject } from "../../components/SubjectPicker";
+
+export { useApiResource as useTaskResource } from "../../components/useApiResource";
+export { downloadObjectUrl } from "../../components/download";
 
 export const PATH = "/api/tasks";
 export const MAX_FILES_BYTES = 50_000_000;
@@ -87,49 +89,6 @@ export function errorText(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback;
 }
 
-export function useTaskResource<T>(path: string | null, revision = 0, refreshOnFocus = false) {
-  const [response, setResponse] = useState<{ path: string; revision: number; data?: T; error?: string }>();
-  const [focusRevision, setFocusRevision] = useState(0);
-  const inFlight = useRef(false);
-  const attemptedAt = useRef(0);
-  const current = response?.path === path ? response : null;
-
-  useEffect(() => {
-    if (!path) return;
-    const request = new AbortController();
-    attemptedAt.current = Date.now();
-    inFlight.current = true;
-    apiRequest<T>(path, { signal: request.signal }).then((data) => {
-      if (!request.signal.aborted) setResponse({ path, revision, data });
-    }).catch((failure) => {
-      if (!request.signal.aborted) setResponse((previous) => ({
-        path, revision, data: previous?.path === path ? previous.data : undefined,
-        error: errorText(failure, "Не удалось загрузить данные."),
-      }));
-    }).finally(() => {
-      if (!request.signal.aborted) inFlight.current = false;
-    });
-    return () => {
-      inFlight.current = false;
-      request.abort();
-    };
-  }, [path, revision, focusRevision]);
-
-  useEffect(() => {
-    if (!path || !refreshOnFocus) return;
-    function reload() {
-      if (inFlight.current || Date.now() - attemptedAt.current < REFRESH_INTERVAL_MS) return;
-      attemptedAt.current = Date.now();
-      setFocusRevision((value) => value + 1);
-    }
-    window.addEventListener("focus", reload);
-    return () => window.removeEventListener("focus", reload);
-  }, [path, refreshOnFocus]);
-
-  const error = current?.revision === revision ? current?.error : undefined;
-  return { data: current?.data, error, loading: path !== null && current?.data === undefined && !error };
-}
-
 const DATE = new Intl.DateTimeFormat("ru", { dateStyle: "medium", timeStyle: "short" });
 export const displayDate = (value: string) => DATE.format(new Date(value));
 
@@ -145,12 +104,4 @@ export function taskForm(data: unknown, files: File[] = [], cover?: File | null)
   if (cover) form.append("cover", cover);
   files.forEach((file) => form.append("files", file));
   return form;
-}
-
-export function downloadObjectUrl(url: string, name: string) {
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }

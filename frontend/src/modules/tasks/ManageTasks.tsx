@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { apiRequest } from "../../api";
-import ImageCropDialog, { type ImageCrop } from "../../components/ImageCropDialog";
+import ImageCropDialog from "../../components/ImageCropDialog";
+import { drawImageCrop } from "../../components/image-crop";
+import type { ImageCrop } from "../../components/image-crop";
 import SubjectPicker from "../../components/SubjectPicker";
 import { FileDrop, LoadState, TaskCard, TaskCover, TaskPagination } from "./TaskComponents";
 import {
@@ -19,7 +21,7 @@ async function prepareCover(image: ImageBitmap, crop: ImageCrop, filename: strin
   canvas.width = canvas.height = Math.min(768, Math.max(1, Math.round(crop.size)));
   const context = canvas.getContext("2d");
   if (!context) throw new Error("Не удалось подготовить обложку.");
-  context.drawImage(image, crop.x, crop.y, crop.size, crop.size, 0, 0, canvas.width, canvas.height);
+  drawImageCrop(context, image, crop);
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
   if (!blob) throw new Error("Не удалось подготовить обложку.");
   return new File([blob], `${filename.replace(/\.[^.]+$/, "")}.png`, { type: blob.type });

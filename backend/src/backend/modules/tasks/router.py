@@ -1,28 +1,26 @@
 from datetime import date
 from hashlib import blake2b, sha256
 from secrets import compare_digest
-from tempfile import SpooledTemporaryFile
 from time import monotonic
 from typing import Annotated
 from urllib.parse import quote
 from uuid import UUID
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Request, Response
-from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ValidationError
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
-from starlette.background import BackgroundTask
 
 from backend.config import settings
 from backend.core.database import get_db
+from backend.core.search import matches_text
+from backend.core.xlsx import report_timezone, xlsx_download
 from backend.modules.auth.permissions import require_permission
 from backend.modules.permissions.section_access import resolve_access
 from backend.modules.tasks import service
 from backend.modules.tasks.files import TaskForm, parse_form, preview_mime
 from backend.modules.tasks.models import EXPIRING_STATUSES, Attempt, TaskEvent, TaskFile, TaskTemplate
-from backend.modules.tasks.report import XLSX_MIME, history_xlsx
+from backend.modules.tasks.report import history_xlsx
 from backend.modules.tasks.schemas import LongText, ReviewInput, TaskInput, TemplateInput, TemplateRead, TemplateUpdate
 from backend.modules.users.public_api import User, colleague_full_name, list_colleague_labels
 from backend.modules.wallet.public_api import WalletConflict, available_currencies, record_transaction
@@ -36,9 +34,6 @@ PathId = Annotated[int, Path(ge=1, le=2_147_483_647)]
 Cursor = Annotated[int | None, Query(ge=1, le=2_147_483_647)]
 PageLimit = Annotated[int | None, Query(ge=1, le=100)]
 Offset = Annotated[int, Query(ge=0, le=2_147_483_647)]
-EXPORT_LOCK_NAMESPACE = 0x5458454C
-EXPORT_SLOTS = 2
-EXPORT_CHUNK_SIZE = 64 * 1024
 
 
 class ArchiveInput(BaseModel):
@@ -69,12 +64,6 @@ def page(rows: list[dict], limit: int | None, *, offset: int | None = None):
     if len(rows) > limit:
         next_page = rows[limit - 1]["id"] if offset is None else offset + limit
     return {"items": rows[:limit], "next": next_page}
-
-
-def matches_text(column, term: str):
-    # В локали C PostgreSQL приводит к нижнему регистру только ASCII.
-    russian = "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ"
-    return func.lower(func.translate(column, russian, russian.lower())).contains(term.lower(), autoescape=True)
 
 
 def review_scope(db: Session, actor: User):
@@ -405,32 +394,8 @@ def export_history(db: Db, actor: Viewer, start: date, end: date, tz: Annotated[
     scope = review_scope(db, actor)
     if end < start:
         raise HTTPException(422, "Конец периода должен быть не раньше начала.")
-    try:
-        zone = ZoneInfo(tz)
-    except (ZoneInfoNotFoundError, ValueError) as exc:
-        raise HTTPException(422, "Часовой пояс недоступен.") from exc
-    # Транзакционная блокировка ограничивает число генераций во всех экземплярах API.
-    for slot in range(EXPORT_SLOTS):
-        if db.scalar(select(func.pg_try_advisory_xact_lock(EXPORT_LOCK_NAMESPACE, slot))):
-            break
-    else:
-        raise HTTPException(503, "Сейчас формируются другие отчёты. Повторите выгрузку чуть позже.",
-                            headers={"Retry-After": "5"})
-    output = SpooledTemporaryFile(max_size=1024 * 1024, mode="w+b")
-    try:
-        history_xlsx(db, start, end, zone, scope, output)
-        size = output.tell()
-        output.seek(0)
-        db.rollback()
-    except BaseException:
-        output.close()
-        raise
-    return StreamingResponse(
-        iter(lambda: output.read(EXPORT_CHUNK_SIZE), b""),
-        media_type=XLSX_MIME,
-        headers={"Content-Disposition": f'attachment; filename="tasks-{start}-{end}.xlsx"', "Content-Length": str(size)},
-        background=BackgroundTask(output.close),
-    )
+    zone = report_timezone(tz)
+    return xlsx_download(db, f"tasks-{start}-{end}.xlsx", lambda output: history_xlsx(db, start, end, zone, scope, output))
 
 
 @router.get("/history/{task_id}/people")

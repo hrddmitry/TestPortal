@@ -4,6 +4,7 @@
   gap: clamp(24px, 4vw, 56px);
   max-width: 960px;
   padding: clamp(20px, 3vw, 36px);
+  background: var(--panel-bg);
 }
 
 .profile-identity {

@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { ApiError, apiRequest } from "../api";
 import type { Profile } from "../types";
-import ImageCropDialog, { type ImageCrop } from "../components/ImageCropDialog";
+import ImageCropDialog from "../components/ImageCropDialog";
+import type { ImageCrop } from "../components/image-crop";
 import { AVATAR_ACCEPT, decodeAvatar, prepareAvatar } from "./profile-avatar";
 import "./profile-page.css";
 
@@ -52,9 +53,9 @@ export default function ProfilePage({ profile, onUpdated }: {
     }
   }
 
-  async function uploadAvatar(image: ImageBitmap, crop: ImageCrop) {
+  async function uploadAvatar(image: ImageBitmap, crop: ImageCrop, background: string) {
     try {
-      const avatar = await prepareAvatar(image, crop);
+      const avatar = await prepareAvatar(image, crop, background);
       const updated = await apiRequest<Profile>("/api/auth/me/avatar", {
         method: "PUT",
         headers: { "Content-Type": avatar.type },
@@ -153,7 +154,7 @@ export default function ProfilePage({ profile, onUpdated }: {
       {avatarImage && <ImageCropDialog
         image={avatarImage}
         onClose={() => setAvatarImage(null)}
-        onSave={(crop) => uploadAvatar(avatarImage, crop)}
+        onSave={(crop, background) => uploadAvatar(avatarImage, crop, background)}
       />}
     </article>
   );
