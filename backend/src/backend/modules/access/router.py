@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from backend.core.database import get_db
 from backend.modules.access import crud, schemas
 from backend.modules.access.models import Department, Position
+from backend.modules.access.public_api import list_departments, list_positions
 from backend.modules.auth.membership import lock_access_changes, protect_membership
 from backend.modules.auth.permissions import require_permission
 from backend.modules.users.models import User
@@ -23,7 +24,7 @@ def list_departments(
     db: Session = Depends(get_db),
     current_user: User = Depends(manage_directory),
 ) -> list[Department]:
-    return crud.list_departments(db)
+    return list_departments(db)
 
 
 @router.post(
@@ -132,7 +133,7 @@ def list_positions(
     db: Session = Depends(get_db),
     current_user: User = Depends(manage_directory),
 ) -> list[Position]:
-    return crud.list_positions(db)
+    return list_positions(db)
 
 
 @router.post(

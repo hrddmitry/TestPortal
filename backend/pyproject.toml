@@ -63,3 +63,43 @@ protected_modules = [
     "backend.modules.wallet.schemas",
 ]
 allowed_importers = ["backend.modules.wallet"]
+
+[[tool.importlinter.contracts]]
+name = "Directory consumers use the access public API"
+type = "protected"
+protected_modules = [
+    "backend.modules.access.crud",
+    "backend.modules.access.models",
+    "backend.modules.access.router",
+    "backend.modules.access.schemas",
+]
+allowed_importers = ["backend.modules.access", "backend.bootstrap_admin"]
+
+[[tool.importlinter.contracts]]
+name = "Group consumers use the groups public API"
+type = "protected"
+protected_modules = [
+    "backend.modules.groups.crud",
+    "backend.modules.groups.models",
+    "backend.modules.groups.router",
+    "backend.modules.groups.schemas",
+]
+allowed_importers = ["backend.modules.groups"]
+
+[[tool.importlinter.contracts]]
+name = "Tasks and store are independent feature modules"
+type = "independence"
+modules = ["backend.modules.tasks", "backend.modules.store"]
+
+[[tool.importlinter.contracts]]
+name = "Identity, access and wallet do not depend on tasks or store"
+type = "forbidden"
+source_modules = [
+    "backend.modules.auth",
+    "backend.modules.users",
+    "backend.modules.permissions",
+    "backend.modules.groups",
+    "backend.modules.access",
+    "backend.modules.wallet",
+]
+forbidden_modules = ["backend.modules.tasks", "backend.modules.store"]

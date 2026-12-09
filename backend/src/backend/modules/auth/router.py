@@ -6,7 +6,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from backend.core.database import get_db
-from backend.modules.access.models import Department, Position
+from backend.modules.access.public_api import Department, Position
 from backend.modules.auth.browser_session import (
     COOKIE_NAME,
     SESSION_HEADER,
@@ -27,7 +27,7 @@ from backend.modules.auth.security import (
     hash_password,
     verify_password,
 )
-from backend.modules.groups.crud import list_user_group_names
+from backend.modules.groups.public_api import list_user_group_names
 from backend.modules.permissions.section_access import resolve_access
 from backend.modules.users.crud import get_avatar
 from backend.modules.users.models import User, UserAvatar

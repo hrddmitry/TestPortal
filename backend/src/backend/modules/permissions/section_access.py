@@ -3,8 +3,8 @@ from dataclasses import dataclass
 from sqlalchemy import literal, select, union_all
 from sqlalchemy.orm import Session
 
-from backend.modules.access.models import Department, Position
-from backend.modules.groups.crud import list_user_group_ids
+from backend.modules.access.public_api import Department, Position
+from backend.modules.groups.public_api import list_user_group_ids
 from backend.modules.permissions.models import Permission, Scope, section_assignments
 from backend.modules.permissions.sections import BUILTIN_NAMES, SECTIONS, Level, extra_section
 from backend.modules.users.models import User

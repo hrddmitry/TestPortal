@@ -1,22 +1,18 @@
-import sys
 from logging.config import fileConfig
-from pathlib import Path
 
 from alembic import context
 from sqlalchemy import create_engine, pool
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-
-from backend.config import settings  # noqa: E402
-from backend.core.database import Base  # noqa: E402
-import backend.modules.access.models  # noqa: E402,F401
-import backend.modules.auth.session_models  # noqa: E402,F401
-import backend.modules.groups.models  # noqa: E402,F401
-import backend.modules.permissions.models  # noqa: E402,F401
-import backend.modules.store.models  # noqa: E402,F401
-import backend.modules.tasks.models  # noqa: E402,F401
-import backend.modules.users.models  # noqa: E402,F401
-import backend.modules.wallet.models  # noqa: E402,F401
+from backend.config import settings
+from backend.core.database import Base
+import backend.modules.access.models  # noqa: F401
+import backend.modules.auth.session_models  # noqa: F401
+import backend.modules.groups.models  # noqa: F401
+import backend.modules.permissions.models  # noqa: F401
+import backend.modules.store.models  # noqa: F401
+import backend.modules.tasks.models  # noqa: F401
+import backend.modules.users.models  # noqa: F401
+import backend.modules.wallet.models  # noqa: F401
 
 config = context.config
 

@@ -27,15 +27,6 @@ def get_department_by_name(db: Session, name: str) -> Department | None:
     return db.scalar(select(Department).where(Department.name == name))
 
 
-def list_departments(db: Session) -> list[Department]:
-    result = db.scalars(
-        select(Department)
-        .where(Department.deleted_at.is_(None))
-        .order_by(Department.name)
-    )
-    return list(result)
-
-
 def create_department(db: Session, data: DepartmentCreate) -> Department:
     department = Department(name=data.name, description=data.description)
     db.add(department)
@@ -74,15 +65,6 @@ def get_position(db: Session, position_id: int, *, lock: bool = False) -> Positi
 
 def get_position_by_name(db: Session, name: str) -> Position | None:
     return db.scalar(select(Position).where(Position.name == name))
-
-
-def list_positions(db: Session) -> list[Position]:
-    result = db.scalars(
-        select(Position)
-        .where(Position.deleted_at.is_(None))
-        .order_by(Position.name)
-    )
-    return list(result)
 
 
 def create_position(db: Session, data: PositionCreate) -> Position:

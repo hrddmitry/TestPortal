@@ -3,7 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.core.database import get_db
-from backend.modules.access.models import Department, Position
+from backend.modules.access.public_api import Department, Position
 from backend.modules.auth.membership import lock_access_changes
 from backend.modules.auth.permissions import require_permission
 from backend.modules.auth.security import hash_password

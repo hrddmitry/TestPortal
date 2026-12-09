@@ -7,10 +7,10 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from backend.core.database import get_db
-from backend.modules.access.models import Department, Position
+from backend.modules.access.public_api import Department, Position
 from backend.modules.auth.membership import lock_access_changes
 from backend.modules.auth.permissions import require_permission
-from backend.modules.groups.models import Group
+from backend.modules.groups.public_api import Group
 from backend.modules.permissions.models import Permission, Scope, section_assignments
 from backend.modules.permissions.sections import BUILTIN_RIGHTS, SECTIONS, SECTIONS_BY_KEY, extra_section
 from backend.modules.users.models import User

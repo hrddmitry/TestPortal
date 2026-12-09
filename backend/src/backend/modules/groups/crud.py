@@ -4,7 +4,7 @@ from sqlalchemy import and_, delete, or_, select, true
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from backend.modules.access.models import Department, Position
+from backend.modules.access.public_api import Department, Position
 from backend.modules.groups.models import Group, group_departments, group_members, group_positions
 from backend.modules.groups.schemas import GroupCreate, GroupMemberRead, GroupOptions, GroupRules, GroupUpdate
 from backend.modules.users.models import User

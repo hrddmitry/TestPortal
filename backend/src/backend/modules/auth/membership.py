@@ -2,7 +2,7 @@ from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from backend.modules.groups.crud import groups_for_directory_entries
+from backend.modules.groups.public_api import groups_for_directory_entries
 from backend.modules.permissions.models import section_assignments
 from backend.modules.permissions.section_access import resolve_access
 from backend.modules.users.models import User
