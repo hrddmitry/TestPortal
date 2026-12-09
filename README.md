@@ -20,9 +20,9 @@
    ```powershell
    docker compose up -d
    cd backend
-   uv sync
-   uv run alembic upgrade head
-   uv run uvicorn --app-dir src backend.main:app --host 127.0.0.1 --port 8000 --reload
+   uv sync --locked
+   uv run --locked alembic upgrade head
+   uv run --locked uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload
    ```
 
 3. В другом окне PowerShell запустите frontend:
@@ -56,6 +56,14 @@ Backend читает переменные из корневого `.env`. `SECRE
 Перед запуском восстановления пароля разверните свой почтовый сервис. Для исходящих писем подойдёт Postfix. Если понадобятся почтовые ящики и веб-интерфейс, рассмотрите Mailu. [Документация Postfix](https://www.postfix.org/BASIC_CONFIGURATION_README.html) · [Документация Mailu](https://mailu.io/)
 
 Для прямой доставки проверьте, что хостинг разрешает исходящие соединения по TCP 25 и позволяет настроить PTR для публичного IP. Настройте TLS, SPF, DKIM и DMARC для домена отправителя. Подключите портал к своему SMTP через переменные из предыдущего раздела. Задайте внешний HTTPS-адрес портала в `PASSWORD_RESET_ORIGIN`, примените миграции и проверьте доставку тестового письма и смену пароля по ссылке. [Требования Gmail к отправителям](https://support.google.com/mail/answer/81126?hl=ru)
+
+## Развёртывание на своём сервере
+
+На локальном стенде проверена схема из Caddy, FastAPI и отдельной PostgreSQL 18 в Linux-контейнерах. Caddy обслуживает сборку `frontend/dist` и проксирует `/api` и `/api/*` в Uvicorn с сохранением пути. Backend устанавливается командой `uv sync --locked --no-dev --no-editable`. Перед запуском примените `uv run --locked --no-sync alembic upgrade head` с адресом целевой базы в `DATABASE_URL` и ключом JWT в `SECRET_KEY`.
+
+Для внешнего доступа настройте HTTPS на обратном прокси и доверие Uvicorn к его заголовкам о схеме запроса. Для планового обслуживания заданий настройте системный таймер. Он должен вызывать `GET /api/tasks/maintenance` с заголовком `Authorization: Bearer <CRON_SECRET>`. На стенде вызов проверен вручную, а резервная копия тестовой PostgreSQL восстановлена в отдельную базу.
+
+Корневой `compose.yaml` запускает PostgreSQL для разработки. Полный Compose тестового стенда хранится локально. Подготовка конфигурации для постоянного развёртывания на своём сервере остаётся отдельной задачей.
 
 ## Деплой на Vercel
 
