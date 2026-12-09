@@ -5,6 +5,7 @@ import AdjustmentDialog, { type AdjustmentTarget } from "../modules/wallet/Adjus
 import WalletHistory from "../modules/wallet/WalletHistory";
 import { CurrencyAmount, WalletDialog } from "../modules/wallet/WalletUI";
 import type { ColleaguesWallet } from "../modules/wallet/wallet";
+import { ProfileBadges } from "../modules/achievements/AchievementActivity";
 
 type ColleagueProfile = Member & {
   avatar: string | null;
@@ -108,18 +109,19 @@ function ProfileDetails({ fields }: { fields: [string, string | null][] }) {
   );
 }
 
-function ReadOnlyProfile({ id }: { id: number }) {
+function ReadOnlyProfile({ id, achievementsRevision }: { id: number; achievementsRevision?: number }) {
   const { record: profile, error } = useRecord<ColleagueProfile>(`/api/users/directory/${id}`);
   if (error) return <p className="error" role="alert">{error}</p>;
   if (!profile) return <p className="muted" role="status">Загрузка профиля…</p>;
-  return <ColleagueProfileDetails profile={profile} />;
+  return <ColleagueProfileDetails profile={profile} achievementsRevision={achievementsRevision} />;
 }
 
-function ColleagueProfileDetails({ profile }: { profile: ColleagueProfile }) {
+function ColleagueProfileDetails({ profile, achievementsRevision }: { profile: ColleagueProfile; achievementsRevision?: number }) {
   return (
     <>
       {profile.avatar && <img className="colleague-avatar" src={profile.avatar} alt="" width="80" height="80" />}
       <h2>{nameOf(profile)}</h2>
+      {achievementsRevision !== undefined && <ProfileBadges userId={profile.id} revision={achievementsRevision} />}
       <ProfileDetails fields={[
         ["Email", profile.email],
         ["Город", profile.location],
@@ -290,27 +292,33 @@ function AccountEditor({ user, onUpdated }: { user: User; onUpdated: (user: User
   );
 }
 
-function ManagedProfile({ id, onUpdated }: { id: number; onUpdated: (user: User) => void }) {
+function ManagedProfile({ id, onUpdated, achievementsRevision }: {
+  id: number; onUpdated: (user: User) => void; achievementsRevision?: number;
+}) {
   const { record: user, error } = useRecord<ManagedUser>(`/api/users/${id}`);
   const [updated, setUpdated] = useState<User | null>(null);
   if (error) return <p className="error" role="alert">{error}</p>;
   if (!user) return <p className="muted" role="status">Загрузка профиля…</p>;
-  if (!user.can_edit) return <ColleagueProfileDetails profile={user} />;
+  if (!user.can_edit) return <ColleagueProfileDetails profile={user} achievementsRevision={achievementsRevision} />;
 
   return (
     <>
+      {achievementsRevision !== undefined && (updated ?? user).avatar &&
+        <img className="colleague-avatar" src={(updated ?? user).avatar ?? undefined} alt="" width="80" height="80" />}
       <h2>{nameOf(updated ?? user)}</h2>
+      {achievementsRevision !== undefined && <ProfileBadges userId={user.id} revision={achievementsRevision} />}
       <p>{user.email}</p>
       <AccountEditor user={updated ?? user} onUpdated={(account) => { setUpdated(account); onUpdated(account); }} />
     </>
   );
 }
 
-export default function UsersPage({ canManageUsers, canManageWallet, walletRevision, onWalletChanged }: {
+export default function UsersPage({ canManageUsers, canManageWallet, walletRevision, onWalletChanged, achievementsRevision }: {
   canManageUsers: boolean;
   canManageWallet: boolean;
   walletRevision: number;
   onWalletChanged: () => void;
+  achievementsRevision?: number;
 }) {
   const { record: users, error } = useRecord<Member[]>(canManageUsers ? "/api/users" : "/api/users/directory");
   const { record: wallet, error: walletFailure } = useRecord<ColleaguesWallet>(
@@ -342,8 +350,8 @@ export default function UsersPage({ canManageUsers, canManageWallet, walletRevis
       {selected !== null && <>
         <button className="colleagues-back" onClick={() => setSelected(null)}>← К списку коллег</button>
         <div className="card">
-          {canManageUsers ? <ManagedProfile key={selected} id={selected} onUpdated={trackUser} />
-            : <ReadOnlyProfile key={selected} id={selected} />}
+          {canManageUsers ? <ManagedProfile key={selected} id={selected} onUpdated={trackUser} achievementsRevision={achievementsRevision} />
+            : <ReadOnlyProfile key={selected} id={selected} achievementsRevision={achievementsRevision} />}
         </div>
         {canManageWallet && <WalletHistory key={`${selected}-${walletRevision}`}
           path={`/api/wallet/colleagues/${selected}/history`}

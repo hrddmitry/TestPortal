@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     enable_wallet_module: bool = True
     enable_tasks_module: bool = False
     enable_store_module: bool = False
+    enable_achievements_module: bool = False
     cron_secret: SecretStr | None = None
     password_reset_origin: AnyHttpUrl | None = None
     smtp_host: str | None = None

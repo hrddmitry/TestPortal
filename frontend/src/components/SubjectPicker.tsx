@@ -14,7 +14,7 @@ export type SubjectOptions = Partial<Record<Subject, { id: number; name: string 
 const normalized = (value: string) => value.trim().toLocaleLowerCase("ru").replaceAll("ё", "е");
 
 export default function SubjectPicker({
-  subjects, subject, selectedIds, onSubjectChange, onToggle, bulkSelection, disabled, label = "Кому назначить",
+  subjects, subject, selectedIds, onSubjectChange, onToggle, bulkSelection, disabled, label = "Кому назначить", tabs = false,
 }: {
   subjects: SubjectOptions;
   subject: Subject;
@@ -24,6 +24,7 @@ export default function SubjectPicker({
   bulkSelection?: { onChange: (ids: number[]) => void; limit: number };
   disabled?: boolean;
   label?: string;
+  tabs?: boolean;
 }) {
   const [query, setQuery] = useState("");
   const selection = new Set(selectedIds);
@@ -36,15 +37,22 @@ export default function SubjectPicker({
   const visibleSelected = options.filter(({ id }) => selection.has(id)).length;
   const allSelected = options.length > 0 && visibleSelected === options.length;
   const exceedsLimit = bulkSelection !== undefined && selection.size + options.length - visibleSelected > bulkSelection.limit;
+  const categories = SUBJECTS.filter(([key]) => subjects[key]);
+
+  function choose(key: Subject) {
+    setQuery("");
+    onSubjectChange(key);
+  }
 
   return <fieldset className="assignment-targets" disabled={disabled}>
     <legend>{label}</legend>
-    <select aria-label={label} value={subject} onChange={(event) => {
-      setQuery("");
-      onSubjectChange(event.target.value as Subject);
-    }}>
-      {SUBJECTS.filter(([key]) => subjects[key]).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
-    </select>
+    {tabs ? <div className="assignment-subject-tabs" aria-label={label}>
+      {[...categories].sort(([first], [second]) => Number(second === "users") - Number(first === "users"))
+        .map(([key, name]) => <button key={key} type="button" aria-pressed={subject === key}
+          onClick={() => choose(key)}>{name}</button>)}
+    </div> : <select aria-label={label} value={subject} onChange={(event) => choose(event.target.value as Subject)}>
+      {categories.map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+    </select>}
     <label className="field">
       <span>Поиск</span>
       <input type="search" placeholder="По названию или имени" value={query} onChange={(event) => setQuery(event.target.value)} />

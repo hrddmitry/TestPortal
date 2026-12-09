@@ -2,38 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { apiRequest } from "../../api";
 import ImageCropDialog from "../../components/ImageCropDialog";
-import { drawImageCrop } from "../../components/image-crop";
-import type { ImageCrop } from "../../components/image-crop";
+import { decodePhoto, encodePhoto, PHOTO_ACCEPT, prepareSquarePhoto } from "../../components/photo-upload";
 import { useApiResource } from "../../components/useApiResource";
 import { formatAmount } from "../wallet/wallet";
 import { MAX_IMAGE_BYTES, MAX_STOCK, STORE_PATH } from "./store";
 import type { DraftImage, ManagedProduct } from "./store";
 import { StoreImage } from "./StoreUI";
-
-const ACCEPT = "image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif";
-const MAX_SOURCE_BYTES = 50_000_000;
-
-async function prepareImage(image: ImageBitmap, crop: ImageCrop, background: string): Promise<Blob> {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = Math.min(768, Math.max(1, Math.round(crop.size)));
-  const context = canvas.getContext("2d", { alpha: false });
-  if (!context) throw new Error("Не удалось подготовить изображение.");
-  drawImageCrop(context, image, crop, background);
-  for (const quality of [0.86, 0.72, 0.58]) {
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
-    if (blob?.type === "image/jpeg" && blob.size <= MAX_IMAGE_BYTES) return blob;
-  }
-  throw new Error("Не удалось уменьшить изображение до 500 КБ.");
-}
-
-function encodeImage(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result).split(",", 2)[1] ?? "");
-    reader.onerror = () => reject(new Error("Не удалось прочитать изображение."));
-    reader.readAsDataURL(blob);
-  });
-}
 
 function ImagePicker({ slot, image, disabled, onPick, onRemove }: {
   slot: number;
@@ -50,7 +24,7 @@ function ImagePicker({ slot, image, disabled, onPick, onRemove }: {
     event.preventDefault();
     if (!disabled && event.dataTransfer.files[0]) onPick(event.dataTransfer.files[0], slot);
   }}>
-    <input ref={input} hidden type="file" accept={ACCEPT} onChange={(event) => {
+    <input ref={input} hidden type="file" accept={PHOTO_ACCEPT} onChange={(event) => {
       const file = event.target.files?.[0];
       event.target.value = "";
       if (file) onPick(file, slot);
@@ -65,8 +39,9 @@ function ImagePicker({ slot, image, disabled, onPick, onRemove }: {
   </div>;
 }
 
-export default function ProductEditor({ product, onClose, onSaved }: {
+export default function ProductEditor({ product, onClose, onSaved, hasAchievements }: {
   product: ManagedProduct | null;
+  hasAchievements: boolean;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -79,6 +54,7 @@ export default function ProductEditor({ product, onClose, onSaved }: {
   const [price, setPrice] = useState(product?.price ?? "");
   const [stock, setStock] = useState(String(product?.stock ?? 0));
   const [automatic, setAutomatic] = useState(product?.automatic ?? false);
+  const [achievement, setAchievement] = useState(product?.achievement_id ? String(product.achievement_id) : "");
   const [published, setPublished] = useState(product?.published ?? false);
   const [images, setImages] = useState<DraftImage[]>(product?.images ?? []);
   const [cropDraft, setCropDraft] = useState<{ image: ImageBitmap; slot: number }>();
@@ -87,6 +63,7 @@ export default function ProductEditor({ product, onClose, onSaved }: {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
   const options = useApiResource<Record<string, string>>(`${STORE_PATH}/currencies`, revision);
+  const achievements = useApiResource<Record<string, string>>(hasAchievements ? `${STORE_PATH}/achievements` : null, revision);
   const currencies = Object.entries(options.data ?? {}).sort((left, right) => left[1].localeCompare(right[1], "ru"));
   const existingCurrency = product && !options.data?.[product.currency_id];
   const cover = images.find((image) => image.slot === 0);
@@ -107,11 +84,7 @@ export default function ProductEditor({ product, onClose, onSaved }: {
     setError(undefined);
     setOpeningImage(true);
     try {
-      if (file.size > MAX_SOURCE_BYTES) throw new Error("Выберите изображение размером до 50 МБ.");
-      if (!/\.(jpe?g|png|gif|webp)$/i.test(file.name) && !/^image\/(jpeg|png|gif|webp)$/.test(file.type)) {
-        throw new Error("Выберите изображение JPEG, PNG, GIF или WebP.");
-      }
-      const image = await createImageBitmap(file).catch(() => { throw new Error("Не удалось открыть изображение."); });
+      const image = await decodePhoto(file);
       if (mounted.current) setCropDraft({ image, slot });
       else image.close();
     } catch (failure) {
@@ -133,6 +106,7 @@ export default function ProductEditor({ product, onClose, onSaved }: {
         body: JSON.stringify({
           title, description, extra_description: extra, purchase_notice: notice,
           currency_id: Number(currency), price, stock: Number(stock), automatic, published, version: product?.version,
+          achievement_id: hasAchievements ? (achievement ? Number(achievement) : null) : undefined,
           images: images.map(({ slot, id, data }) => ({ slot, id, data })),
         }),
       });
@@ -205,9 +179,14 @@ export default function ProductEditor({ product, onClose, onSaved }: {
             <label className="field">Уведомление о покупке
               <textarea value={notice} onChange={(event) => setNotice(event.target.value)} maxLength={500} rows={2} />
             </label>
-            <label className="field">Достижение при получении
-              <select disabled><option>Будет доступно после подключения достижений</option></select>
-            </label>
+            {hasAchievements && <label className="field">Достижение при выдаче заказа
+              <select value={achievement} onChange={(event) => setAchievement(event.target.value)} disabled={achievements.loading}>
+                <option value="">Без достижения</option>
+                {achievement && !achievements.data?.[achievement] && <option value={achievement}>Текущее достижение</option>}
+                {Object.entries(achievements.data ?? {}).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+              </select>
+              {achievements.error && <span className="error">{achievements.error}</span>}
+            </label>}
             <label><input type="checkbox" checked={published} onChange={(event) => setPublished(event.target.checked)} /> Опубликовать</label>
           </section>
         </fieldset>
@@ -231,8 +210,8 @@ export default function ProductEditor({ product, onClose, onSaved }: {
     </form>
     {cropDraft && <ImageCropDialog variant="product" image={cropDraft.image} onClose={() => setCropDraft(undefined)}
       onSave={async (crop, background) => {
-        const file = await prepareImage(cropDraft.image, crop, background);
-        const data = await encodeImage(file);
+        const file = await prepareSquarePhoto(cropDraft.image, crop, background, MAX_IMAGE_BYTES);
+        const data = await encodePhoto(file);
         setImages((values) => [...values.filter((item) => item.slot !== cropDraft.slot), { slot: cropDraft.slot, file, data }]);
         setCropDraft(undefined);
       }} />}

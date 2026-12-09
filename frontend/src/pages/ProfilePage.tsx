@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { ApiError, apiRequest } from "../api";
 import type { Profile } from "../types";
+import { ProfileBadges } from "../modules/achievements/AchievementActivity";
 import ImageCropDialog from "../components/ImageCropDialog";
 import type { ImageCrop } from "../components/image-crop";
 import { AVATAR_ACCEPT, decodeAvatar, prepareAvatar } from "./profile-avatar";
@@ -11,9 +12,10 @@ const dateFormat = new Intl.DateTimeFormat("ru-RU", { dateStyle: "long", timeZon
 const displayDate = (date: string | null) => date ? dateFormat.format(new Date(date)) : null;
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : "Ошибка запроса";
 
-export default function ProfilePage({ profile, onUpdated }: {
+export default function ProfilePage({ profile, onUpdated, achievementsRevision }: {
   profile: Profile;
   onUpdated: (profile: Profile) => void;
+  achievementsRevision?: number;
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const pendingImage = useRef<AbortController | null>(null);
@@ -101,6 +103,7 @@ export default function ProfilePage({ profile, onUpdated }: {
         </button>
         {!profile.avatar && <span className="profile-avatar-hint muted">Загрузить аватар</span>}
         <h2>{name}</h2>
+        {achievementsRevision !== undefined && <ProfileBadges userId={profile.id} revision={achievementsRevision} />}
         {(info || preparing) && <p className="muted" role="status">{preparing ? "Подготовка фото…" : info}</p>}
         {error && <p className="error" role="alert">{error}</p>}
       </div>

@@ -21,6 +21,8 @@ import SettingsPage from "./pages/SettingsPage";
 import UsersPage from "./pages/UsersPage";
 import TasksPage from "./modules/tasks/TasksPage";
 import StorePage from "./modules/store/StorePage";
+import AchievementsPage from "./modules/achievements/AchievementsPage";
+import { AchievementNotifications } from "./modules/achievements/AchievementActivity";
 import WalletHistory from "./modules/wallet/WalletHistory";
 import { CurrencyAmount } from "./modules/wallet/WalletUI";
 import type { Wallet } from "./modules/wallet/wallet";
@@ -40,9 +42,11 @@ export default function App() {
   const [logoutError, setLogoutError] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [modules, setModules] = useState<{ access?: boolean; wallet?: boolean; tasks?: boolean; store?: boolean }>({});
+  const [modules, setModules] = useState<{ access?: boolean; wallet?: boolean; tasks?: boolean; store?: boolean; achievements?: boolean }>({});
   const [wallet, setWallet] = useState<{ userId: number; contents: Wallet } | null>(null);
   const [walletRevision, setWalletRevision] = useState(0);
+  const [achievementPoll, setAchievementPoll] = useState(0);
+  const [achievementRevision, setAchievementRevision] = useState(0);
   const [historyCurrency, setHistoryCurrency] = useState<number | null>(null);
   const profileFetched = useRef(0);
   const profileRequest = useRef<Promise<void> | null>(null);
@@ -237,6 +241,8 @@ export default function App() {
   const canReviewTasks = canManageTasks || profile.permissions.includes("tasks.review");
   const hasStore = modules.store === true;
   const canManageStore = profile.permissions.includes("store.manage");
+  const hasAchievements = modules.achievements === true;
+  const canManageAchievements = profile.permissions.includes("achievements.manage");
   const menu = MENU.map((section) => ({
     ...section,
     items: section.items.filter((item) => profile.section_access[item.key] > 0),
@@ -245,7 +251,7 @@ export default function App() {
   const page = allItems.some(({ key }) => key === selectedPage) ? selectedPage : "profile";
   const current = allItems.find((i) => i.key === page);
   const title = page === "profile" ? "Профиль" : current?.label;
-  const responsivePage = ["settings", "profile", "colleagues", "tasks", "store"].includes(page);
+  const responsivePage = ["settings", "profile", "colleagues", "tasks", "store", "achievements"].includes(page);
 
   function showWalletHistory(currencyId: number) {
     setHistoryCurrency(currencyId);
@@ -260,13 +266,14 @@ export default function App() {
   function renderPage() {
     if (page === "profile" && profile) {
       return <>
-        <ProfilePage profile={profile} onUpdated={setProfile} />
+        <ProfilePage profile={profile} onUpdated={setProfile} achievementsRevision={hasAchievements ? achievementRevision : undefined} />
         {hasWallet && <WalletHistory key={`${profile.id}-${historyCurrency}-${walletRevision}`}
           path="/api/wallet/me/history" initialCurrency={historyCurrency} />}
       </>;
     }
     if (page === "colleagues") return <UsersPage key={`${userId}-${canManageUsers}`}
       canManageUsers={canManageUsers} canManageWallet={canManageWallet} walletRevision={walletRevision}
+      achievementsRevision={hasAchievements ? achievementRevision : undefined}
       onWalletChanged={walletChanged} />;
     if (page === "settings" && canOpenSettings && profile) {
       return (
@@ -284,13 +291,22 @@ export default function App() {
       return <TasksPage key={userId} canManage={canManageTasks} canReview={canReviewTasks} onReward={walletChanged} />;
     }
     if (page === "store" && hasStore && userId !== undefined) {
-      return <StorePage key={userId} userId={userId} canManage={canManageStore} onWalletChanged={walletChanged} />;
+      return <StorePage key={userId} userId={userId} canManage={canManageStore} onWalletChanged={walletChanged}
+        hasAchievements={hasAchievements} onPurchaseCompleted={() => setAchievementPoll((value) => value + 1)} />;
+    }
+    if (page === "achievements" && hasAchievements) {
+      return <AchievementsPage key={userId} canManage={canManageAchievements} revision={achievementRevision}
+        onChanged={() => {
+          setAchievementRevision((value) => value + 1);
+          setAchievementPoll((value) => value + 1);
+        }} />;
     }
     return <ComingSoon title={current?.label ?? "Раздел"} />;
   }
 
   function button(item: MenuItem) {
-    const ready = item.ready || (item.key === "tasks" && hasTasks) || (item.key === "store" && hasStore);
+    const ready = item.ready || (item.key === "tasks" && hasTasks) || (item.key === "store" && hasStore)
+      || (item.key === "achievements" && hasAchievements);
     return (
       <button
         key={item.key}
@@ -341,6 +357,11 @@ export default function App() {
         </header>
         <main>{renderPage()}</main>
       </div>
+      {hasAchievements && <AchievementNotifications key={profile.id} revision={achievementPoll}
+        onReceived={(rewarded) => {
+          setAchievementRevision((value) => value + 1);
+          if (rewarded) walletChanged();
+        }} />}
     </div>
   );
 }

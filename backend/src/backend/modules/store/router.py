@@ -13,6 +13,7 @@ from backend.core.database import get_db
 from backend.core.search import matches_text
 from backend.core.xlsx import report_timezone, xlsx_download
 from backend.modules.access.public_api import assignment_labels
+from backend.modules.achievements.public_api import available_achievements, is_available
 from backend.modules.auth.permissions import require_permission
 from backend.modules.permissions.section_access import resolve_access
 from backend.modules.store import gallery, orders
@@ -52,6 +53,7 @@ class ProductInput(BaseModel):
     extra_description: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)] = ""
     purchase_notice: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
     automatic: bool = False
+    achievement_id: PositiveInteger | None = None
     currency_id: PositiveInteger
     price: Price
     stock: Annotated[int, Field(strict=True, ge=0, le=orders.MAX_STOCK)]
@@ -104,6 +106,7 @@ class ManagedProduct(CatalogProduct):
     version: int
     automatic: bool
     purchase_notice: str
+    achievement_id: int | None
 
 
 class Page[T](BaseModel):
@@ -155,13 +158,17 @@ def wallet_enabled(request: Request) -> bool:
     return request.app.state.optional_modules.get("wallet") == "enabled"
 
 
+def achievements_enabled(request: Request) -> bool:
+    return request.app.state.optional_modules.get("achievements") == "enabled"
+
+
 def read_product(product: Product, labels: dict[int, str], images: list[dict[str, int]]) -> ManagedProduct:
     return ManagedProduct(
         id=product.id, title=product.title, description=product.description,
         extra_description=product.extra_description, images=images,
         currency_id=product.currency_id, currency_name=labels.get(product.currency_id), price=product.price,
         stock=product.stock, published=product.published, version=product.version,
-        automatic=product.automatic, purchase_notice=product.purchase_notice,
+        automatic=product.automatic, purchase_notice=product.purchase_notice, achievement_id=product.achievement_id,
     )
 
 
@@ -263,6 +270,22 @@ def currencies(request: Request, db: Db, actor: Manager):
     return available_currency_labels(db, "store") if wallet_enabled(request) else {}
 
 
+@router.get("/achievements")
+def achievement_options(request: Request, db: Db, actor: Manager):
+    if not achievements_enabled(request):
+        return {}
+    include_restricted = "achievements.manage" in resolve_access(db, actor).codes
+    return dict(available_achievements(db, include_restricted=include_restricted))
+
+
+def require_achievement(request: Request, db: Session, actor: User, achievement_id: int | None):
+    include_restricted = "achievements.manage" in resolve_access(db, actor).codes
+    if achievement_id is not None and (
+        not achievements_enabled(request) or not is_available(db, achievement_id, include_restricted=include_restricted)
+    ):
+        raise HTTPException(422, "Достижение недоступно для назначения товару.")
+
+
 def require_currency(request: Request, db: Session, currency_id: int) -> None:
     if not wallet_enabled(request) or db.scalar(
         available_currency_ids("store", currency_id)
@@ -275,11 +298,13 @@ def create_product(
     request: Request, db: Db, actor: Manager, key: RequestKey,
     data: Annotated[ProductInput, Depends(new_product)],
 ):
-    digest = sha256(data.model_dump_json().encode()).hexdigest()
+    excluded = {"achievement_id"} if data.achievement_id is None else set()
+    digest = sha256(data.model_dump_json(exclude=excluded).encode()).hexdigest()
     lookup = select(Product).where(Product.created_by_id == actor.id, Product.create_request_id == key)
     product = db.scalar(lookup)
     if product is None:
         require_currency(request, db, data.currency_id)
+        require_achievement(request, db, actor, data.achievement_id)
         product = db.scalar(insert(Product).values(
             **data.model_dump(exclude={"images"}), created_by_id=actor.id, create_request_id=key, create_request_hash=digest,
         ).on_conflict_do_nothing(constraint="uq_store_product_create").returning(Product))
@@ -357,7 +382,10 @@ def my_orders(db: Db, actor: Viewer, before: Cursor = None, status: OrderStatus 
 
 @router.post("/orders", response_model=OrderRead, status_code=201)
 def create_order(request: Request, data: PurchaseInput, db: Db, actor: Viewer, key: RequestKey):
-    order = orders.buy(db, buyer_id=actor.id, key=key, wallet_enabled=wallet_enabled(request), **data.model_dump())
+    order = orders.buy(
+        db, buyer_id=actor.id, key=key, wallet_enabled=wallet_enabled(request),
+        achievements_enabled=achievements_enabled(request), **data.model_dump(),
+    )
     result, = order_views(db, [order], managed=False)
     db.commit()
     return result
@@ -382,6 +410,7 @@ def export_orders(
 def update_order(request: Request, order_id: PathId, data: OrderUpdate, db: Db, actor: Manager):
     order = orders.change_status(
         db, order_id=order_id, status=data.status, actor_id=actor.id, wallet_enabled=wallet_enabled(request),
+        achievements_enabled=achievements_enabled(request),
     )
     result, = order_views(db, [order], managed=True)
     db.commit()
@@ -411,7 +440,11 @@ def update_product(
         raise HTTPException(409, "Товар изменился. Откройте свежую версию перед сохранением.")
     if product.currency_id != data.currency_id:
         require_currency(request, db, data.currency_id)
-    for field, value in data.model_dump(exclude={"version", "images"}).items():
+    excluded = {"version", "images", "achievement_id"}
+    if "achievement_id" in data.model_fields_set and data.achievement_id != product.achievement_id:
+        require_achievement(request, db, actor, data.achievement_id)
+        product.achievement_id = data.achievement_id
+    for field, value in data.model_dump(exclude=excluded).items():
         setattr(product, field, value)
     product.version += 1
     if data.images is not None:

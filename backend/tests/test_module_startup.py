@@ -6,7 +6,7 @@ import unittest
 
 
 ENTRYPOINT = Path(__file__).resolve().parents[1] / "main.py"
-MODULES = ("access", "wallet", "tasks", "store")
+MODULES = ("access", "wallet", "tasks", "store", "achievements")
 
 PROBE = """
 import importlib
@@ -39,13 +39,14 @@ configure_mappers()
 assert {"/api/health", "/api/auth/login", "/api/auth/me", "/api/groups", "/api/users"} <= routes.keys()
 assert available_modules() == {
     "groups": True,
-    **{module: module not in {disabled, broken} for module in ("access", "wallet", "tasks", "store")},
+    **{module: module not in {disabled, broken} for module in ("access", "wallet", "tasks", "store", "achievements")},
 }
 for module, route in {
     "access": "/api/access/departments",
     "wallet": "/api/wallet/me",
     "tasks": "/api/tasks/mine",
     "store": "/api/store/catalog",
+    "achievements": "/api/achievements/catalog",
 }.items():
     expected_state = "disabled" if module == disabled else "unavailable" if module == broken else "enabled"
     assert app.state.optional_modules[module] == expected_state

@@ -18,7 +18,7 @@ const HANDLES = [
 type Photo = { x: number; y: number; width: number; height: number };
 type Layout = { photo: Photo; crop: ImageCrop };
 type Mode = "frame" | "photo";
-type Variant = "avatar" | "currency" | "cover" | "product";
+type Variant = "avatar" | "currency" | "cover" | "product" | "achievement";
 type Handle = typeof HANDLES[number];
 type Drag = {
   pointer: number;
@@ -53,6 +53,12 @@ const VARIANTS = {
     title: "Обрезка фото товара",
     instruction: "Перетащите рамку или фото, чтобы выбрать область изображения.",
     preview: { label: "Обрезанное фото товара", caption: "Предпросмотр фото" },
+    saveLabel: "Применить обрезку",
+  },
+  achievement: {
+    title: "Обрезка изображения достижения",
+    instruction: "Перетащите рамку или фото. Круг показывает, как будет выглядеть достижение.",
+    preview: { label: "Изображение достижения", caption: "Предпросмотр достижения" },
     saveLabel: "Применить обрезку",
   },
 } satisfies Record<Variant, {
@@ -152,7 +158,8 @@ export default function ImageCropDialog({ image, variant = "avatar", onClose, on
   const { crop, photo } = layout;
   const zoom = photo.width / initial.photo.width;
   const maxFrameSize = resizeCrop(crop, [0, 0], STAGE_HEIGHT).size;
-  const photoInFrame = frameContainsPhoto(crop, photo, variant === "avatar");
+  const circle = variant === "avatar" || variant === "achievement";
+  const photoInFrame = frameContainsPhoto(crop, photo, circle);
   const frameStyle = stageStyle(crop.x, crop.y, crop.size, crop.size);
   const { title, instruction, preview, saveLabel } = VARIANTS[variant];
   const sourceScale = image.width / photo.width;
@@ -296,7 +303,7 @@ export default function ImageCropDialog({ image, variant = "avatar", onClose, on
         onLostPointerCapture={stopDrag}
       >
         <canvas aria-hidden="true" ref={canvas} style={stageStyle(photo.x, photo.y, photo.width, photo.height)} />
-        <div className="image-crop-mask" data-shape={variant === "avatar" ? "circle" : "square"} aria-hidden="true" style={frameStyle} />
+        <div className="image-crop-mask" data-shape={circle ? "circle" : "square"} aria-hidden="true" style={frameStyle} />
         <div className="image-crop-frame" data-frame aria-hidden="true" style={frameStyle}>
           {HANDLES.map(([x, y], index) => (
             <span

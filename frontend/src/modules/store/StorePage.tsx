@@ -28,8 +28,9 @@ function ProductCard({ product, onOrder }: { product: Product; onOrder: () => vo
   </article>;
 }
 
-function Products({ manage, refresh, onOrder }: {
+function Products({ manage, refresh, onOrder, hasAchievements }: {
   manage: boolean;
+  hasAchievements: boolean;
   refresh: number;
   onOrder: (product: Product) => void;
 }) {
@@ -62,6 +63,7 @@ function Products({ manage, refresh, onOrder }: {
   }
 
   if (manage && editing !== undefined) return <ProductEditor key={editing?.id ?? "new"} product={editing}
+    hasAchievements={hasAchievements}
     onClose={() => {
       setEditing(undefined);
       setRevision((value) => value + 1);
@@ -121,10 +123,12 @@ function Products({ manage, refresh, onOrder }: {
   </section>;
 }
 
-export default function StorePage({ canManage, userId, onWalletChanged }: {
+export default function StorePage({ canManage, userId, onWalletChanged, hasAchievements, onPurchaseCompleted }: {
   canManage: boolean;
   userId: number;
   onWalletChanged: () => void;
+  hasAchievements: boolean;
+  onPurchaseCompleted: () => void;
 }) {
   const [selected, setSelected] = useState<Tab>("catalog");
   const [checkout, setCheckout] = useState<{ product: Product; pending: PendingPurchase | null } | null>(() => {
@@ -156,6 +160,7 @@ export default function StorePage({ canManage, userId, onWalletChanged }: {
 
   function purchased(order: Order) {
     onWalletChanged();
+    if (order.status === "fulfilled") onPurchaseCompleted();
     setCheckout(null);
     setToast({ id: order.id, text: order.purchase_notice || `Заказ №${order.id} оформлен` });
     setSelected("mine");
@@ -176,7 +181,7 @@ export default function StorePage({ canManage, userId, onWalletChanged }: {
         if (pending) setCheckout({ product: pending.product, pending });
       }}>Проверить предыдущую покупку</button>}
     {(current === "catalog" || current === "manage") &&
-      <Products key={current} manage={current === "manage"} refresh={refresh} onOrder={startPurchase} />}
+      <Products key={current} manage={current === "manage"} refresh={refresh} onOrder={startPurchase} hasAchievements={hasAchievements} />}
     {(current === "mine" || current === "orders") &&
       <StoreOrders key={current} manage={current === "orders"} onRefund={onWalletChanged} />}
     {toast && <aside key={toast.id} className="store-toast" role="status">

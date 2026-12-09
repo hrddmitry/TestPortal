@@ -1,5 +1,6 @@
 from datetime import date
 from hashlib import blake2b, sha256
+import logging
 from secrets import compare_digest
 from time import monotonic
 from typing import Annotated
@@ -9,12 +10,14 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Request, Response
 from pydantic import BaseModel, ValidationError
 from sqlalchemy import func, select, text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from backend.config import settings
 from backend.core.database import get_db
 from backend.core.search import matches_text
 from backend.core.xlsx import report_timezone, xlsx_download
+from backend.modules.achievements.public_api import deliver_rule_events, record_rule_event
 from backend.modules.auth.permissions import require_permission
 from backend.modules.permissions.section_access import resolve_access
 from backend.modules.tasks import service
@@ -26,6 +29,7 @@ from backend.modules.users.public_api import User, colleague_full_name, list_col
 from backend.modules.wallet.public_api import WalletConflict, available_currencies, record_transaction
 
 router = APIRouter(prefix="/api/tasks", tags=["tasks"])
+logger = logging.getLogger(__name__)
 Db = Annotated[Session, Depends(get_db)]
 Viewer = Annotated[User, Depends(require_permission("tasks.view"))]
 Manager = Annotated[User, Depends(require_permission("tasks.manage"))]
@@ -55,6 +59,20 @@ def parse_data(model, form: TaskForm):
 
 def wallet_enabled(request: Request) -> bool:
     return request.app.state.optional_modules.get("wallet") == "enabled"
+
+
+def achievement_event(request: Request, db: Session, rule: str, user_id: int, event_id: int) -> list[int]:
+    if request.app.state.optional_modules.get("achievements") != "enabled":
+        return []
+    return record_rule_event(db, rule=rule, user_id=user_id, event_key=str(event_id))
+
+
+def deliver_achievements(request: Request, db: Session, events: list[int]) -> None:
+    try:
+        deliver_rule_events(db, events, wallet_enabled=wallet_enabled(request))
+    except SQLAlchemyError:
+        db.rollback()
+        logger.exception("Автоматическую выдачу продолжит плановое обслуживание.")
 
 
 def page(rows: list[dict], limit: int | None, *, offset: int | None = None):
@@ -195,7 +213,9 @@ def create_task(
         task.create_request_id = idempotency_key
         task.create_request_hash = digest
     result = service.serialize_tasks(db, [task])[0]
+    achievement_events = achievement_event(request, db, "task_created", actor.id, task.id)
     db.commit()
+    deliver_achievements(request, db, achievement_events)
     return result
 
 
@@ -354,6 +374,7 @@ def decide_review(task_id: PathId, attempt_id: PathId, data: ReviewInput, db: Db
         raise HTTPException(409, "Сдача уже изменилась. Откройте свежую версию.")
 
     now = service.now_utc()
+    achievement_events = []
     if data.decision == "approved":
         if attempt.currency_id is not None:
             if not wallet_enabled(request):
@@ -368,10 +389,12 @@ def decide_review(task_id: PathId, attempt_id: PathId, data: ReviewInput, db: Db
                 raise HTTPException(409, str(exc)) from exc
             attempt.wallet_transaction_id = transaction.id
         attempt.approved_at = now
+        achievement_events = achievement_event(request, db, "task_completed", attempt.user_id, attempt.id)
     service.transition(db, attempt, data.decision, now, actor.id, data.comment)
     if data.decision == "revision" and service.is_expired(task, now):
         service.transition(db, attempt, "expired", now, None)
     db.commit()
+    deliver_achievements(request, db, achievement_events)
     return Response(status_code=204)
 
 

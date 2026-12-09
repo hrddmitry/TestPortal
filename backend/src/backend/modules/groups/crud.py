@@ -69,14 +69,16 @@ def remove_member(db: Session, group_id: int, user_id: int) -> None:
 
 def _membership_sources(group_id, *, include_inactive: bool = False):
     active = true() if include_inactive else User.is_active.is_(True)
-    manual = select(1).where(group_members.c.group_id == group_id, group_members.c.user_id == User.id).exists()
+    manual = select(1).where(
+        group_members.c.group_id == group_id, group_members.c.user_id == User.id,
+    ).correlate(User, Group).exists()
     via_department = and_(
         active,
         select(1).select_from(group_departments.join(Department)).where(
             group_departments.c.group_id == group_id,
             group_departments.c.department_id == User.department_id,
             Department.deleted_at.is_(None),
-        ).exists(),
+        ).correlate(User, Group).exists(),
     )
     via_position = and_(
         active,
@@ -84,7 +86,7 @@ def _membership_sources(group_id, *, include_inactive: bool = False):
             group_positions.c.group_id == group_id,
             group_positions.c.position_id == User.position_id,
             Position.deleted_at.is_(None),
-        ).exists(),
+        ).correlate(User, Group).exists(),
     )
     return manual, via_department, via_position
 
@@ -118,6 +120,13 @@ def list_user_group_names(db: Session, user_id: int) -> list[str]:
 def list_user_group_ids(db: Session, user_id: int, *, include_inactive: bool = False) -> list[int]:
     statement = _user_group_statement(user_id, include_inactive=include_inactive)
     return list(db.scalars(statement.with_only_columns(Group.id)))
+
+
+def active_group_member_ids(group_ids: set[int]):
+    memberships = select(1).select_from(Group).where(
+        Group.id.in_(group_ids), Group.deleted_at.is_(None), or_(*_membership_sources(Group.id)),
+    ).correlate(User)
+    return select(User.id).where(User.is_active, User.deleted_at.is_(None), memberships.exists())
 
 
 def groups_for_directory_entries(db: Session, directory: str, ids: set[int]) -> set[int]:

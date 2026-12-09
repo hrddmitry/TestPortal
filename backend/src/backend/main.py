@@ -81,6 +81,7 @@ OPTIONAL_MODULES = (
     ("wallet", settings.enable_wallet_module, "backend.modules.wallet.router"),
     ("tasks", settings.enable_tasks_module, "backend.modules.tasks.router"),
     ("store", settings.enable_store_module, "backend.modules.store.router"),
+    ("achievements", settings.enable_achievements_module, "backend.modules.achievements.router"),
 )
 
 app.state.optional_modules = {}

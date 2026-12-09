@@ -6,6 +6,7 @@ from sqlalchemy import create_engine, pool
 from backend.config import settings
 from backend.core.database import Base
 import backend.modules.access.models  # noqa: F401
+import backend.modules.achievements.models  # noqa: F401
 import backend.modules.auth.session_models  # noqa: F401
 import backend.modules.groups.models  # noqa: F401
 import backend.modules.permissions.models  # noqa: F401

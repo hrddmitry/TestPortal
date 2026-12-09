@@ -92,7 +92,7 @@ type = "independence"
 modules = ["backend.modules.tasks", "backend.modules.store"]
 
 [[tool.importlinter.contracts]]
-name = "Identity, access and wallet do not depend on tasks or store"
+name = "Identity, access and wallet do not depend on feature modules"
 type = "forbidden"
 source_modules = [
     "backend.modules.auth",
@@ -102,4 +102,15 @@ source_modules = [
     "backend.modules.access",
     "backend.modules.wallet",
 ]
-forbidden_modules = ["backend.modules.tasks", "backend.modules.store"]
+forbidden_modules = ["backend.modules.tasks", "backend.modules.store", "backend.modules.achievements"]
+
+[[tool.importlinter.contracts]]
+name = "Achievement consumers use the achievements public API"
+type = "protected"
+protected_modules = [
+    "backend.modules.achievements.models",
+    "backend.modules.achievements.router",
+    "backend.modules.achievements.rules",
+    "backend.modules.achievements.service",
+]
+allowed_importers = ["backend.modules.achievements"]

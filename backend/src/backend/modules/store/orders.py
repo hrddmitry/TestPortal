@@ -4,15 +4,34 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from backend.modules.achievements import public_api as achievements
 from backend.modules.store.models import Order, Product
 from backend.modules.wallet.public_api import MAX_AMOUNT, WalletConflict, currency_labels, record_transaction
 
 MAX_STOCK = 2_147_483_647
 
 
+def issue_purchase_achievement(
+    db: Session, order: Order, *, wallet_enabled: bool, achievements_enabled: bool,
+) -> None:
+    if order.achievement_id is None:
+        return
+    if not achievements_enabled:
+        raise HTTPException(503, "Модуль достижений временно недоступен. Повторите выдачу позже.")
+    try:
+        achievements.issue(
+            db, achievement_id=order.achievement_id, user_id=order.buyer_id, source="store",
+            event_key=str(order.id), wallet_enabled=wallet_enabled, allow_archived=True,
+        )
+    except achievements.AchievementConflict as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except achievements.RewardUnavailable as exc:
+        raise HTTPException(503, str(exc)) from exc
+
+
 def buy(
     db: Session, *, buyer_id: int, product_id: int, quantity: int, currency_id: int,
-    unit_price: int, comment: str, key: UUID, wallet_enabled: bool,
+    unit_price: int, comment: str, key: UUID, wallet_enabled: bool, achievements_enabled: bool = False,
 ) -> Order:
     lookup = select(Order).where(Order.buyer_id == buyer_id, Order.request_id == key)
 
@@ -42,6 +61,13 @@ def buy(
     if amount > MAX_AMOUNT:
         raise HTTPException(422, "Сумма заказа превышает допустимую. Уменьшите количество.")
 
+    if product.automatic and product.achievement_id is not None:
+        if not achievements_enabled:
+            raise HTTPException(503, "Модуль достижений временно недоступен. Повторите покупку позже.")
+        # Выдача и списание блокируют определение и сотрудника в том же порядке, что ручная выдача.
+        achievements.lock_definition(db, product.achievement_id)
+        achievements.lock_recipient(db, buyer_id, include_inactive=True)
+
     try:
         payment = record_transaction(
             db, user_id=buyer_id, currency_id=currency_id, amount=-amount,
@@ -56,16 +82,20 @@ def buy(
         currency_id=currency_id, currency_name=currency_labels(db, {currency_id})[currency_id],
         unit_price=unit_price, payment_transaction_id=payment.id, request_id=key, comment=comment,
         status="fulfilled" if product.automatic else "new", purchase_notice=product.purchase_notice,
+        achievement_id=product.achievement_id,
     )
     product.stock -= quantity
     product.version += 1
     db.add(order)
     db.flush()
+    if product.automatic:
+        issue_purchase_achievement(db, order, wallet_enabled=wallet_enabled, achievements_enabled=achievements_enabled)
     return order
 
 
 def change_status(
     db: Session, *, order_id: int, status: str, actor_id: int, wallet_enabled: bool, owner_only: bool = False,
+    achievements_enabled: bool = False,
 ) -> Order:
     order = db.get(Order, order_id, with_for_update=True)
     if order is None or (owner_only and order.buyer_id != actor_id):
@@ -96,6 +126,8 @@ def change_status(
         product.stock += order.quantity
         product.version += 1
 
+    if status == "fulfilled":
+        issue_purchase_achievement(db, order, wallet_enabled=wallet_enabled, achievements_enabled=achievements_enabled)
     order.status = status
     order.handled_by_id = actor_id
     db.flush()

@@ -43,3 +43,13 @@
   padding: 0;
   accent-color: #1cc99b;
 }
+.assignment-subject-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.assignment-subject-tabs button[aria-pressed="true"] {
+  border-color: #5a91ff;
+  color: #d3e2ff;
+}

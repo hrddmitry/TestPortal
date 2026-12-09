@@ -20,6 +20,7 @@ export type ManagedProduct = Product & {
   published: boolean;
   version: number;
   automatic: boolean;
+  achievement_id: number | null;
   purchase_notice: string;
 };
 

@@ -3,11 +3,11 @@
 }
 
 @media (max-width: 700px) {
-  :is(.settings-shell, .profile-shell, .colleagues-shell, .tasks-shell, .store-shell) {
+  :is(.settings-shell, .profile-shell, .colleagues-shell, .tasks-shell, .store-shell, .achievements-shell) {
     flex-direction: column;
   }
 
-  :is(.settings-shell, .profile-shell, .colleagues-shell, .tasks-shell, .store-shell) .sidebar {
+  :is(.settings-shell, .profile-shell, .colleagues-shell, .tasks-shell, .store-shell, .achievements-shell) .sidebar {
     display: flex;
     align-items: flex-start;
     gap: 8px;
@@ -15,21 +15,21 @@
     max-height: 120px;
   }
 
-  :is(.settings-shell, .profile-shell, .colleagues-shell, .tasks-shell, .store-shell) .sidebar > div {
+  :is(.settings-shell, .profile-shell, .colleagues-shell, .tasks-shell, .store-shell, .achievements-shell) .sidebar > div {
     flex-shrink: 0;
   }
 
-  :is(.settings-shell, .profile-shell, .colleagues-shell, .tasks-shell, .store-shell) .topbar {
+  :is(.settings-shell, .profile-shell, .colleagues-shell, .tasks-shell, .store-shell, .achievements-shell) .topbar {
     flex-wrap: wrap;
     gap: 8px;
     padding: 12px;
   }
 
-  :is(.settings-shell, .profile-shell, .colleagues-shell, .tasks-shell, .store-shell) main {
+  :is(.settings-shell, .profile-shell, .colleagues-shell, .tasks-shell, .store-shell, .achievements-shell) main {
     padding-inline: 12px;
   }
 
-  :is(.settings-shell, .profile-shell, .colleagues-shell, .tasks-shell, .store-shell) main .card {
+  :is(.settings-shell, .profile-shell, .colleagues-shell, .tasks-shell, .store-shell, .achievements-shell) main .card {
     padding: 12px;
   }
 }
