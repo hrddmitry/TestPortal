@@ -4,11 +4,12 @@ import ImageCropDialog from "../../components/ImageCropDialog";
 import { drawImageCrop } from "../../components/image-crop";
 import type { ImageCrop } from "../../components/image-crop";
 import { CurrencyIcon, WalletDialog } from "./WalletUI";
+import RequiredMark from "../../components/RequiredMark";
 import { walletError } from "./wallet";
 import type { Currency, CurrencyForm } from "./wallet";
 
 const EMPTY: CurrencyForm = {
-  name: "", description: "", icon_symbol: "🪙", icon_png: null, published: false,
+  name: "", description: "", icon_png: null, published: false,
   allow_rewards: false, allow_store: false, allow_gifts: false, show_in_toolbar: true,
 };
 
@@ -87,13 +88,14 @@ function CurrencyEditor({ currency, onClose, onSaved }: {
   }
 
   const editingLocked = busy || uploading || cropImage !== null;
+  const canSave = !editingLocked && Boolean(form.name.trim() && form.icon_png);
 
   return (
     <>
       <WalletDialog title={currency ? "Изменить валюту" : "Создать валюту"} onClose={onClose} busy={editingLocked}>
-        <form className="wallet-form" onSubmit={(event) => { event.preventDefault(); if (!editingLocked) void save(); }}>
+        <form className="wallet-form" onSubmit={(event) => { event.preventDefault(); if (canSave) void save(); }}>
           <label className="field">
-            Название
+            <span className="field-title">Название<RequiredMark /></span>
             <input required maxLength={80} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
           </label>
           <label className="field">
@@ -103,21 +105,15 @@ function CurrencyEditor({ currency, onClose, onSaved }: {
           <div className="currency-editor-icon">
             <CurrencyIcon currency={form} />
             <label className="field">
-              Символ валюты
-              <input required maxLength={16} value={form.icon_symbol}
-                onChange={(e) => setForm({ ...form, icon_symbol: e.target.value })} />
+              <span className="field-title">Иконка валюты<RequiredMark /></span>
+              <input type="file" accept="image/png,image/jpeg,image/webp" required={!form.icon_png} disabled={editingLocked}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (file) void openCrop(file);
+                }} />
             </label>
           </div>
-          <label className="field">
-            Загрузить иконку
-            <input type="file" accept="image/png,image/jpeg,image/webp" disabled={editingLocked}
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                e.target.value = "";
-                if (file) void openCrop(file);
-              }} />
-          </label>
-          {form.icon_png && <button type="button" onClick={() => setForm({ ...form, icon_png: null })}>Использовать символ</button>}
           <fieldset className="wallet-options">
             <legend>Доступность</legend>
             {OPTIONS.map(([key, label]) => (
@@ -130,7 +126,7 @@ function CurrencyEditor({ currency, onClose, onSaved }: {
           </fieldset>
           {error && <p className="error" role="alert">{error}</p>}
           <div className="row wallet-actions">
-            <button className="primary" disabled={editingLocked || !form.name.trim() || !form.icon_symbol.trim()}>Сохранить</button>
+            <button className="primary" disabled={!canSave}>Сохранить</button>
             <button type="button" disabled={editingLocked} onClick={onClose}>Отмена</button>
           </div>
         </form>

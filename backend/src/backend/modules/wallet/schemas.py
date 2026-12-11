@@ -13,13 +13,15 @@ MAX_AMOUNT = 2**63 - 1
 Comment = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
 
 
-class CurrencyInput(BaseModel):
+CurrencyIconPng = Annotated[str, StringConstraints(max_length=180_000)]
+
+
+class CurrencyFields(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     name: Annotated[str, StringConstraints(min_length=1, max_length=80)]
     description: Annotated[str, StringConstraints(max_length=1000)] = ""
-    icon_symbol: Annotated[str, StringConstraints(min_length=1, max_length=16)] = "🪙"
-    icon_png: Annotated[str, StringConstraints(max_length=180_000)] | None = None
+    icon_png: CurrencyIconPng | None = None
     published: bool = False
     allow_rewards: bool = False
     allow_store: bool = False
@@ -39,13 +41,17 @@ class CurrencyInput(BaseModel):
             raise ValueError("Нужна иконка PNG размером до 128 × 128 пикселей.")
         return value
 
+
+class CurrencyInput(CurrencyFields):
+    icon_png: CurrencyIconPng
+
     def values(self) -> dict:
         return self.model_dump(exclude={"icon_png"}) | {
-            "icon_image": b64decode(self.icon_png) if self.icon_png else None,
+            "icon_image": b64decode(self.icon_png),
         }
 
 
-class CurrencyRead(CurrencyInput):
+class CurrencyRead(CurrencyFields):
     id: int
     code: str
     archived_at: datetime | None
@@ -54,7 +60,6 @@ class CurrencyRead(CurrencyInput):
     def from_record(cls, currency: Currency) -> "CurrencyRead":
         return cls(
             id=currency.id, code=currency.code, name=currency.name, description=currency.description,
-            icon_symbol=currency.icon_symbol,
             icon_png=b64encode(currency.icon_image).decode("ascii") if currency.icon_image else None,
             published=currency.published, allow_rewards=currency.allow_rewards, allow_store=currency.allow_store,
             allow_gifts=currency.allow_gifts, show_in_toolbar=currency.show_in_toolbar,

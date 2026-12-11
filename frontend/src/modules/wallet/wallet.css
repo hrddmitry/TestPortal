@@ -35,7 +35,7 @@ button.currency-amount:hover, .colleague-profile-link:hover { border-color: #8ca
 .wallet-options label { display: flex; align-items: center; gap: 8px; }
 .wallet-actions { margin: 0; }
 .wallet-preview { font-variant-numeric: tabular-nums; }
-.currency-editor-icon > .currency-icon { width: 44px; height: 44px; font-size: 30px; }
+.currency-editor-icon > .currency-icon { width: 44px; height: 44px; }
 .currency-editor-icon > label { flex: 1; }
 .wallet-section-heading, .currency-row {
   display: flex;

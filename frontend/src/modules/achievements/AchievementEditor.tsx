@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { apiRequest } from "../../api";
 import ImageCropDialog from "../../components/ImageCropDialog";
+import RequiredMark from "../../components/RequiredMark";
 import { decodePhoto, encodePhoto, PHOTO_ACCEPT, prepareSquarePhoto } from "../../components/photo-upload";
 import SubjectPicker from "../../components/SubjectPicker";
 import type { Subject } from "../../components/SubjectPicker";
@@ -39,8 +40,8 @@ function RewardDialog({ currencies, currency, amount, onClose, onSave }: {
           {Object.entries(currencies).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
         </select>
       </label>
-      {picked && <label className="field">Сумма
-        <input value={value} inputMode="numeric" maxLength={19} onChange={(event) => setValue(event.target.value)} />
+      {picked && <label className="field"><span className="field-title">Сумма<RequiredMark /></span>
+        <input value={value} required inputMode="numeric" maxLength={19} onChange={(event) => setValue(event.target.value)} />
       </label>}
       <div className="achievement-actions">
         <button type="button" onClick={onClose}>Отмена</button>
@@ -177,7 +178,7 @@ function DefinitionForm({ item, options, onClose, onSaved, onChanged }: {
       {tab === "definition" && <fieldset className="achievement-fields" disabled={busy}>
         <div className="achievement-editor-grid">
           <div className="field">
-            <label htmlFor="achievement-photo">Изображение</label>
+            <label htmlFor="achievement-photo">Изображение<RequiredMark /></label>
             <input id="achievement-photo" ref={input} hidden type="file" accept={PHOTO_ACCEPT} onChange={(event) => {
               const file = event.target.files?.[0];
               event.target.value = "";
@@ -194,8 +195,10 @@ function DefinitionForm({ item, options, onClose, onSaved, onChanged }: {
             </button>
           </div>
           <div>
-            <label className="field">Название<input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={160} required /></label>
-            <label className="field">Описание<textarea rows={4} value={description} onChange={(event) => setDescription(event.target.value)}
+            <label className="field"><span className="field-title">Название<RequiredMark /></span>
+              <input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={160} required /></label>
+            <label className="field"><span className="field-title">Описание<RequiredMark /></span>
+              <textarea rows={4} value={description} onChange={(event) => setDescription(event.target.value)}
               maxLength={2000} required /></label>
           </div>
         </div>

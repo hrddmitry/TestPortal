@@ -1,3 +1,4 @@
+import RequiredMark from "../components/RequiredMark";
 import { useEffect, useState } from "react";
 import { apiRequest } from "../api";
 import type { Group, Member } from "../types";
@@ -98,9 +99,15 @@ export default function GroupsPage({ canManage, onMembershipChanged }: {
       <div className="card">
         <h2>Группы</h2>
         {error && <p className="error" role="alert">{error}</p>}
-        {canManage && <form className="row" onSubmit={(event) => { event.preventDefault(); void createGroup(); }}>
-          <input aria-label="Название группы" placeholder="Название" value={name} onChange={(e) => setName(e.target.value)} />
-          <input aria-label="Описание группы" placeholder="Описание" value={description} onChange={(e) => setDescription(e.target.value)} />
+        {canManage && <form className="row group-fields" onSubmit={(event) => { event.preventDefault(); void createGroup(); }}>
+          <label className="field">
+            <span className="field-title">Название группы<RequiredMark /></span>
+            <input required value={name} onChange={(e) => setName(e.target.value)} />
+          </label>
+          <label className="field">
+            <span className="field-title">Описание группы</span>
+            <input value={description} onChange={(e) => setDescription(e.target.value)} />
+          </label>
           <button className="primary" disabled={saving || !options || !name.trim()}>Создать группу</button>
         </form>}
         {groups ? (
@@ -247,11 +254,14 @@ function GroupMembership({ group, options, onMembershipChanged }: {
         </div>
       </form>}
 
-      {canManage && <form className="row" onSubmit={(event) => { event.preventDefault(); void addMember(); }}>
-        <select aria-label="Коллега для ручного добавления" value={userId} disabled={saving} onChange={(event) => setUserId(event.target.value)}>
-          <option value="">Выберите коллегу</option>
-          {candidates.map((user) => <option key={user.id} value={user.id}>{memberLabel(user)}</option>)}
-        </select>
+      {canManage && <form className="row group-fields" onSubmit={(event) => { event.preventDefault(); void addMember(); }}>
+        <label className="field">
+          <span className="field-title">Коллега<RequiredMark /></span>
+          <select required value={userId} disabled={saving} onChange={(event) => setUserId(event.target.value)}>
+            <option value="">Выберите коллегу</option>
+            {candidates.map((user) => <option key={user.id} value={user.id}>{memberLabel(user)}</option>)}
+          </select>
+        </label>
         <button className="primary" disabled={saving || !userId}>Добавить вручную</button>
       </form>}
 

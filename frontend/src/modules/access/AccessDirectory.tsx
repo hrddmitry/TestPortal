@@ -1,3 +1,4 @@
+import RequiredMark from "../../components/RequiredMark";
 import { Fragment, useEffect, useState, type FormEvent } from "react";
 import { ApiError, apiRequest } from "../../api";
 import "./access.css";
@@ -239,7 +240,7 @@ export default function AccessDirectory({ directory, onMembershipChanged }: {
         <form className="access-form" onSubmit={save}>
           <h2>{form.id === undefined ? labels[directory].add : "Редактирование"}</h2>
           <label>
-            Название
+            <span>Название<RequiredMark /></span>
             <input
               autoFocus
               value={form.name}

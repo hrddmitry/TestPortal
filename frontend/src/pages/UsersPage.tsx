@@ -4,6 +4,7 @@ import type { Member, User } from "../types";
 import AdjustmentDialog, { type AdjustmentTarget } from "../modules/wallet/AdjustmentDialog";
 import WalletHistory from "../modules/wallet/WalletHistory";
 import { CurrencyAmount, WalletDialog } from "../modules/wallet/WalletUI";
+import RequiredMark from "../components/RequiredMark";
 import type { ColleaguesWallet } from "../modules/wallet/wallet";
 import { ProfileBadges } from "../modules/achievements/AchievementActivity";
 
@@ -154,18 +155,23 @@ const PROFILE_FIELDS: { key: keyof typeof EMPTY_FIELDS; label: string; type?: st
   { key: "about", label: "О себе" },
 ];
 
-function AccountFields({ fields, onChange }: {
+function AccountFields({ fields, onChange, requireName = false }: {
   fields: typeof EMPTY_FIELDS;
   onChange: (field: keyof typeof EMPTY_FIELDS, value: string) => void;
+  requireName?: boolean;
 }) {
-  return PROFILE_FIELDS.map(({ key, label, type }) => (
-    <label key={key} className={key === "about" ? "profile-field profile-field-wide" : "profile-field"}>
-      <span>{label}</span>
-      {key === "about" ? (
-        <textarea value={fields[key]} onChange={(event) => onChange(key, event.target.value)} />
-      ) : <input type={type ?? "text"} value={fields[key]} onChange={(event) => onChange(key, event.target.value)} />}
-    </label>
-  ));
+  return PROFILE_FIELDS.map(({ key, label, type }) => {
+    const required = requireName && (key === "first_name" || key === "last_name");
+    return (
+      <label key={key} className={key === "about" ? "profile-field profile-field-wide" : "profile-field"}>
+        <span>{label}{required && <RequiredMark />}</span>
+        {key === "about" ? (
+          <textarea value={fields[key]} onChange={(event) => onChange(key, event.target.value)} />
+        ) : <input type={type ?? "text"} value={fields[key]} required={required}
+          onChange={(event) => onChange(key, event.target.value)} />}
+      </label>
+    );
+  });
 }
 
 function accountPayload(fields: typeof EMPTY_FIELDS) {
@@ -218,15 +224,15 @@ function CreateAccount({ onCreated, onClose }: { onCreated: (user: User) => void
     <WalletDialog title="Добавить сотрудника" onClose={onClose} busy={busy}>
     <form className="profile-grid" onSubmit={(event) => { event.preventDefault(); void create(); }}>
       <label className="profile-field">
-        <span>Email</span>
+        <span>Email<RequiredMark /></span>
         <input required type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
       </label>
       <label className="profile-field">
-        <span>Пароль</span>
+        <span>Пароль<RequiredMark /></span>
         <input required type="password" autoComplete="new-password" minLength={8} placeholder="Не менее 8 символов"
           value={password} onChange={(event) => setPassword(event.target.value)} />
       </label>
-      <AccountFields fields={fields} onChange={(field, value) => setFields((current) => ({ ...current, [field]: value }))} />
+      <AccountFields fields={fields} requireName onChange={(field, value) => setFields((current) => ({ ...current, [field]: value }))} />
       <button className="primary" disabled={busy || !fields.first_name.trim() || !fields.last_name.trim()}>
         Создать пользователя
       </button>
@@ -280,7 +286,7 @@ function AccountEditor({ user, onUpdated }: { user: User; onUpdated: (user: User
       </form>
       <form className="form-grid" onSubmit={(event) => { event.preventDefault(); void save(true); }}>
         <label className="field">
-          <span>Новый пароль</span>
+          <span>Новый пароль<RequiredMark /></span>
           <input required type="password" autoComplete="new-password" minLength={8} placeholder="Не менее 8 символов"
             value={password} onChange={(event) => setPassword(event.target.value)} />
         </label>

@@ -1,7 +1,6 @@
 export interface CurrencyForm {
   name: string;
   description: string;
-  icon_symbol: string;
   icon_png: string | null;
   published: boolean;
   allow_rewards: boolean;

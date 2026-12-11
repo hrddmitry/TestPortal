@@ -1,3 +1,4 @@
+import RequiredMark from "../../components/RequiredMark";
 import { useState } from "react";
 import { apiRequest } from "../../api";
 import { CurrencyIcon, WalletDialog } from "./WalletUI";
@@ -69,7 +70,7 @@ export default function AdjustmentDialog({ target, onClose, onSaved }: {
               </select>
             </label>
             <label className="field">
-              Количество
+              <span className="field-title">Количество<RequiredMark /></span>
               <input required inputMode="numeric" pattern="[0-9]+" maxLength={19}
                 value={quantity} disabled={busy} onChange={(e) => {
                   setQuantity(e.target.value);
@@ -85,7 +86,7 @@ export default function AdjustmentDialog({ target, onClose, onSaved }: {
           </>
         )}
         <label className="field">
-          Причина
+          <span className="field-title">Причина<RequiredMark /></span>
           <textarea required maxLength={500} value={comment} disabled={busy} onChange={(e) => {
             setComment(e.target.value);
             setOperationKey(crypto.randomUUID());

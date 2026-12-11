@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { ApiError, apiRequest } from "../api";
+import RequiredMark from "../components/RequiredMark";
 import kingstoreLogo from "../assets/kingstore-logo.png";
 import "./auth.css";
 
@@ -27,7 +28,7 @@ function PasswordField({ newPassword }: { newPassword: boolean }) {
 
   return (
     <div className="auth-field">
-      <label htmlFor="auth-password">{newPassword ? "Новый пароль" : "Пароль"}</label>
+      <label htmlFor="auth-password">{newPassword ? "Новый пароль" : "Пароль"}<RequiredMark /></label>
       <div className="auth-password">
         <input
           id="auth-password"
@@ -137,7 +138,7 @@ export default function AuthPage({ onLogin, sessionError, resetToken, onLeaveRes
             {mode === "request" && (
               <p className="auth-description">Укажите почту, которая записана в вашей карточке сотрудника.</p>
             )}
-            <label htmlFor="auth-email">Почта</label>
+            <label htmlFor="auth-email">Почта<RequiredMark /></label>
             <input
               id="auth-email"
               name="email"

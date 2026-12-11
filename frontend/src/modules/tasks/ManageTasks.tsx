@@ -1,3 +1,4 @@
+import RequiredMark from "../../components/RequiredMark";
 import { useEffect, useId, useRef, useState } from "react";
 import { apiRequest } from "../../api";
 import ImageCropDialog from "../../components/ImageCropDialog";
@@ -261,7 +262,7 @@ function TaskEditor({ task, options, onClose, onSaved }: {
             onRemove={() => { setCover(null); setRemoveCover(true); }} />
           <div className="task-fields">
             <label className="field">
-              Название
+              <span className="field-title">Название<RequiredMark /></span>
               <input value={title} aria-required="true" maxLength={120} onChange={(event) => setTitle(event.target.value)} />
             </label>
             <label className="field">
@@ -288,8 +289,8 @@ function TaskEditor({ task, options, onClose, onSaved }: {
                 {currencyHint && <p className="muted task-field-note" id={`${currencyField}-hint`}>{currencyHint}</p>}
               </div>
               {currency !== null && <label className="field">
-                Сумма
-                <input value={amount} inputMode="numeric" maxLength={19} onChange={(event) => setAmount(event.target.value)} />
+                <span className="field-title">Сумма<RequiredMark /></span>
+                <input value={amount} aria-required="true" inputMode="numeric" maxLength={19} onChange={(event) => setAmount(event.target.value)} />
               </label>}
             </div>
           </div>

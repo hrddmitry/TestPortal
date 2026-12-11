@@ -1,3 +1,4 @@
+import RequiredMark from "../components/RequiredMark";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { ApiError, apiRequest } from "../api";
@@ -256,8 +257,8 @@ function ProfileEditDialog({ profile, onClose, onSave }: {
       <form className="profile-password" onSubmit={changePassword}>
         <h3>Смена пароля</h3>
         <fieldset className="profile-edit-fields" disabled={busy}>
-          <label className="field"><span>Текущий пароль</span><input name="current_password" type="password" autoComplete="current-password" required /></label>
-          <label className="field"><span>Новый пароль</span><input name="new_password" type="password" autoComplete="new-password" minLength={8} required /></label>
+          <label className="field"><span>Текущий пароль<RequiredMark /></span><input name="current_password" type="password" autoComplete="current-password" required /></label>
+          <label className="field"><span>Новый пароль<RequiredMark /></span><input name="new_password" type="password" autoComplete="new-password" minLength={8} required /></label>
           <div className="profile-edit-wide"><button>Сменить пароль</button></div>
         </fieldset>
       </form>

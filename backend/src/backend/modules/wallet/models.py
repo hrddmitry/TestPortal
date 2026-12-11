@@ -13,7 +13,6 @@ class Currency(Base):
     code: Mapped[str] = mapped_column(String(32), unique=True)
     name: Mapped[str] = mapped_column(String(80))
     description: Mapped[str] = mapped_column(String(1000), server_default="")
-    icon_symbol: Mapped[str] = mapped_column(String(16), server_default="🪙")
     icon_image: Mapped[bytes | None] = mapped_column(LargeBinary)
     published: Mapped[bool] = mapped_column(server_default=text("false"))
     allow_rewards: Mapped[bool] = mapped_column(server_default=text("false"))

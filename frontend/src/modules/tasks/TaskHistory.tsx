@@ -1,3 +1,4 @@
+import RequiredMark from "../../components/RequiredMark";
 import { useEffect, useRef, useState } from "react";
 import { apiResponse } from "../../api";
 import { AttemptHistory, LoadState, TaskPagination } from "./TaskComponents";
@@ -47,11 +48,11 @@ function ExportDialog({ onClose }: { onClose: () => void }) {
       <p className="muted task-hint">Период по дате взятия задания в работу, включая обе даты.</p>
       <div className="task-fields-pair">
         <label className="field">
-          Дата начала
+          <span className="field-title">Дата начала<RequiredMark /></span>
           <input required type="date" value={start} max={end || undefined} disabled={busy} onChange={(event) => setStart(event.target.value)} />
         </label>
         <label className="field">
-          Дата окончания
+          <span className="field-title">Дата окончания<RequiredMark /></span>
           <input required type="date" value={end} min={start || undefined} disabled={busy} onChange={(event) => setEnd(event.target.value)} />
         </label>
       </div>

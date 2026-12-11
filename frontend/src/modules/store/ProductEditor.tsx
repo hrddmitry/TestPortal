@@ -1,3 +1,4 @@
+import RequiredMark from "../../components/RequiredMark";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { apiRequest } from "../../api";
@@ -132,20 +133,24 @@ export default function ProductEditor({ product, onClose, onSaved, hasAchievemen
         <fieldset className="store-editor-fields" disabled={locked}>
           <section aria-labelledby="store-editor-main" className="store-editor-section">
             <h3 id="store-editor-main">Основное</h3>
-            <label className="field">Название<input value={title} onChange={(event) => setTitle(event.target.value)} required maxLength={160} /></label>
+            <label className="field"><span className="field-title">Название<RequiredMark /></span>
+              <input value={title} onChange={(event) => setTitle(event.target.value)} required maxLength={160} /></label>
             <label className="field">Описание<textarea value={description} onChange={(event) => setDescription(event.target.value)} maxLength={2000} rows={4} /></label>
           </section>
           <section aria-labelledby="store-editor-price" className="store-editor-section">
             <h3 id="store-editor-price">Цена и наличие</h3>
             <div className="store-fields">
-              <label className="field">Валюта<select value={currency} required onChange={(event) => setCurrency(event.target.value)}>
+              <label className="field"><span className="field-title">Валюта<RequiredMark /></span>
+                <select value={currency} required onChange={(event) => setCurrency(event.target.value)}>
                 <option value="">Выберите валюту</option>
                 {existingCurrency && <option value={product.currency_id}>{product.currency_name ?? `Валюта №${product.currency_id}`}</option>}
                 {currencies.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
               </select></label>
-              <label className="field">Цена<input inputMode="numeric" pattern="[0-9]+" maxLength={19}
+              <label className="field"><span className="field-title">Цена<RequiredMark /></span>
+                <input inputMode="numeric" pattern="[0-9]+" maxLength={19}
                 value={price} onChange={(event) => setPrice(event.target.value)} required /></label>
-              <label className="field">Остаток<input type="number" min={0} step={1} max={MAX_STOCK}
+              <label className="field"><span className="field-title">Остаток<RequiredMark /></span>
+                <input type="number" min={0} step={1} max={MAX_STOCK}
                 value={stock} onChange={(event) => setStock(event.target.value)} required /></label>
             </div>
             {options.error && <p className="error">{options.error} <button type="button"
