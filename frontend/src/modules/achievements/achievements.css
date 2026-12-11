@@ -26,6 +26,14 @@
 .achievement-editor-header { justify-content: space-between; margin-block: 12px; }
 .achievement-editor-header h2 { margin: 0; overflow-wrap: anywhere; }
 .achievement-toolbar { margin-bottom: 16px; }
+.achievement-reward-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.achievement-reward-summary .currency-icon { flex: none; }
 .achievement-tabs { border-bottom: 1px solid var(--achievement-border); margin-bottom: 16px; }
 .achievement-tabs button {
   background: transparent;

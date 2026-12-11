@@ -8,6 +8,7 @@ import SubjectPicker from "../../components/SubjectPicker";
 import type { Subject } from "../../components/SubjectPicker";
 import { useApiResource } from "../../components/useApiResource";
 import CurrencySelect from "../wallet/CurrencySelect";
+import { CurrencyIcon } from "../wallet/WalletUI";
 import type { CurrencyOption } from "../wallet/wallet";
 import AchievementHolders from "./AchievementHolders";
 import { BadgeImage, Dialog } from "./AchievementUI";
@@ -89,7 +90,7 @@ function DefinitionForm({ item, options, onClose, onSaved, onChanged }: {
   const currencies = options.currency_options ?? Object.entries(options.currencies).map(([id, name]) => ({
     id: Number(id), name, icon_png: null,
   }));
-  const currencyName = currencies.find(({ id }) => id === currency)?.name;
+  const selectedCurrency = currencies.find(({ id }) => id === currency);
   const [rewardOpen, setRewardOpen] = useState(false);
   const [subjects, setSubjects] = useState(item?.subjects ?? emptyAudience());
   const [subject, setSubject] = useState<Subject>("users");
@@ -231,7 +232,9 @@ function DefinitionForm({ item, options, onClose, onSaved, onChanged }: {
             <small>Появится при открытии карточки.</small></label>
         </div>
         <div className="achievement-actions">
-          {currency && <span>{currencyName ? `${amount} · ${currencyName}` : "Награда недоступна"}</span>}
+          {currency && (selectedCurrency ? <span className="achievement-reward-summary">
+            {amount} · <CurrencyIcon currency={selectedCurrency} /><span>{selectedCurrency.name}</span>
+          </span> : <span>Награда недоступна</span>)}
           <button type="button" onClick={() => setRewardOpen(true)}>{currency ? "Изменить награду" : "Добавить награду"}</button>
         </div>
       </fieldset>}

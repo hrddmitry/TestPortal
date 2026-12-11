@@ -1,69 +1,10 @@
-import RequiredMark from "../../components/RequiredMark";
-import { useEffect, useRef, useState } from "react";
-import { apiResponse } from "../../api";
+import { useState } from "react";
+import DateRangeExportDialog from "../../components/DateRangeExportDialog";
 import { AttemptHistory, LoadState, TaskPagination } from "./TaskComponents";
-import { PATH, TASK_PAGE_SIZE, downloadObjectUrl, errorText, useTaskPager, useTaskResource, useTaskSearch } from "./tasks";
+import { PATH, TASK_PAGE_SIZE, useTaskPager, useTaskResource, useTaskSearch } from "./tasks";
 import type { Attempt, Person, TaskPage } from "./tasks";
 
 type HistoryTask = { id: number; title: string };
-
-function ExportDialog({ onClose }: { onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [start, setStart] = useState("");
-  const [end, setEnd] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const valid = start !== "" && end !== "" && start <= end;
-
-  useEffect(() => {
-    const element = dialog.current;
-    element?.showModal();
-    return () => element?.close();
-  }, []);
-
-  async function exportHistory() {
-    if (!valid || busy) return;
-    setBusy(true);
-    setError("");
-    try {
-      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Astrakhan";
-      const params = new URLSearchParams({ start, end, tz });
-      const response = await apiResponse(`${PATH}/history/export?${params}`, { timeoutMs: 120_000 });
-      downloadObjectUrl(URL.createObjectURL(await response.blob()), `tasks-${start}-${end}.xlsx`);
-      onClose();
-    } catch (failure) {
-      setError(errorText(failure, "Не удалось выгрузить историю."));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return <dialog ref={dialog} className="task-dialog" aria-labelledby="task-export-title" onCancel={(event) => {
-    if (event.target !== event.currentTarget) return;
-    event.preventDefault();
-    if (!busy) onClose();
-  }}>
-    <h2 id="task-export-title">Выгрузить историю в Excel</h2>
-    <form className="task-fields" onSubmit={(event) => { event.preventDefault(); void exportHistory(); }}>
-      <p className="muted task-hint">Период по дате взятия задания в работу, включая обе даты.</p>
-      <div className="task-fields-pair">
-        <label className="field">
-          <span className="field-title">Дата начала<RequiredMark /></span>
-          <input required type="date" value={start} max={end || undefined} disabled={busy} onChange={(event) => setStart(event.target.value)} />
-        </label>
-        <label className="field">
-          <span className="field-title">Дата окончания<RequiredMark /></span>
-          <input required type="date" value={end} min={start || undefined} disabled={busy} onChange={(event) => setEnd(event.target.value)} />
-        </label>
-      </div>
-      {error && <p className="error" role="alert">{error}</p>}
-      <div className="task-actions">
-        <button className="primary" type="submit" disabled={!valid || busy}>{busy ? "Подготовка…" : "Выгрузить"}</button>
-        <button type="button" disabled={busy} onClick={onClose}>Отмена</button>
-      </div>
-    </form>
-  </dialog>;
-}
 
 export default function TaskHistory() {
   const [task, setTask] = useState<HistoryTask | null>(null);
@@ -92,7 +33,9 @@ export default function TaskHistory() {
       <h2>История выполнения</h2>
       <button onClick={() => setExportOpen(true)}>Выгрузить в Excel</button>
     </div>
-    {exportOpen && <ExportDialog onClose={() => setExportOpen(false)} />}
+    {exportOpen && <DateRangeExportDialog className="task-dialog" title="Выгрузить историю в Excel"
+      periodHint="Период по дате взятия задания в работу, включая обе даты." endpoint={`${PATH}/history/export`}
+      filenamePrefix="tasks" failureMessage="Не удалось выгрузить историю." onClose={() => setExportOpen(false)} />}
     <LoadState loading={tasks.loading} error={tasks.error} onRetry={reload} />
     <label className="field">
       Поиск задания

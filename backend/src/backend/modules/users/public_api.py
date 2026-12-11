@@ -11,9 +11,9 @@ from backend.modules.users.models import User
 AssignmentField = Literal["department_id", "position_id"]
 
 
-def colleague_full_name():
+def colleague_full_name(person=User):
     return func.concat_ws(
-        " ", func.nullif(func.trim(User.last_name), ""), func.nullif(func.trim(User.first_name), ""),
+        " ", func.nullif(func.trim(person.last_name), ""), func.nullif(func.trim(person.first_name), ""),
     )
 
 

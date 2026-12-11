@@ -1,0 +1,16 @@
+.date-range-export,
+.date-range-export-fields {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+
+.date-range-export-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  align-items: start;
+}
+
+.date-range-export-fields :is(.field, input) { min-width: 0; }
+.date-range-export-fields input { width: 100%; }
+.date-range-export-hint { margin: -6px 0 4px; font-size: .9rem; }
+.date-range-export-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

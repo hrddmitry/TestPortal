@@ -1,4 +1,5 @@
 import { useState } from "react";
+import DateRangeExportDialog from "../../components/DateRangeExportDialog";
 import { useApiResource } from "../../components/useApiResource";
 import AchievementEditor from "./AchievementEditor";
 import { BadgeCard, BadgeDialog, Pager, Search } from "./AchievementUI";
@@ -17,6 +18,7 @@ function AchievementList({ tab, onEdit, revision }: {
   const [cursors, setCursors] = useState<number[]>([]);
   const [retry, setRetry] = useState(0);
   const [detail, setDetail] = useState<Card>();
+  const [exportOpen, setExportOpen] = useState(false);
   const catalog = tab === "catalog";
   const manage = tab === "manage";
   const endpoint = catalog ? "catalog" : manage ? "manage" : "manage/statistics";
@@ -41,6 +43,7 @@ function AchievementList({ tab, onEdit, revision }: {
       </div>}
       {manage && <button className="primary" type="button" onClick={() => onEdit(null)}>Добавить +</button>}
       <Search value={query} onChange={(value) => filter(() => setQuery(value))} />
+      {tab === "statistics" && <button type="button" onClick={() => setExportOpen(true)}>Выгрузить в Excel</button>}
       {catalog && <div className="achievement-switch" aria-label="Фильтр достижений">
         <button type="button" aria-pressed={!unearned} onClick={() => filter(() => setUnearned(false))}>Все</button>
         <button type="button" aria-pressed={unearned} onClick={() => filter(() => setUnearned(true))}>Неполученные</button>
@@ -65,6 +68,10 @@ function AchievementList({ tab, onEdit, revision }: {
     <Pager next={resource.data?.next} previous={cursors.length > 0}
       onNext={(id) => setCursors((value) => [...value, id])} onPrevious={() => setCursors((value) => value.slice(0, -1))} />
     {detail && <BadgeDialog card={detail} onClose={() => setDetail(undefined)} />}
+    {exportOpen && <DateRangeExportDialog className="achievement-dialog" title="Выгрузить присвоения в Excel"
+      periodHint="Период по дате присвоения, включая обе даты. В выгрузку входят отозванные присвоения."
+      endpoint={`${PATH}/manage/statistics/export`} filenamePrefix="achievements" query={query}
+      failureMessage="Не удалось выгрузить присвоения." onClose={() => setExportOpen(false)} />}
   </section>;
 }
 

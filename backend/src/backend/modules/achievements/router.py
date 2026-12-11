@@ -1,6 +1,6 @@
 from base64 import b64decode
 from binascii import Error as Base64Error
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from hashlib import sha256
 from hmac import compare_digest
 from typing import Annotated, Literal
@@ -15,9 +15,11 @@ from sqlalchemy.orm import Session
 from backend.config import settings
 from backend.core.database import get_db
 from backend.core.search import matches_text
+from backend.core.xlsx import report_timezone, xlsx_download
 from backend.modules.achievements import rules, service
 from backend.modules.achievements.models import Achievement, Grant, ManualBatch
 from backend.modules.achievements.public_api import AchievementConflict, RewardUnavailable, issue, lock_definition
+from backend.modules.achievements.report import grants_xlsx
 from backend.modules.auth.permissions import require_permission
 from backend.modules.permissions.section_access import resolve_access
 from backend.modules.users.public_api import User, colleague_cards, matching_colleague_ids
@@ -231,6 +233,19 @@ def statistics(db: Db, actor: Manager, q: Search = "", before: Cursor = None):
         "id": row.id, "title": row.title, "grants": summaries.get(row.id, (0, 0))[0],
         "holders": summaries.get(row.id, (0, 0))[1],
     })
+
+
+@router.get("/manage/statistics/export")
+def export_statistics(
+    db: Db, actor: Manager, start: date, end: date, q: Search = "",
+    tz: Annotated[str, Query(max_length=80)] = "Europe/Astrakhan",
+):
+    if end < start:
+        raise HTTPException(422, "Конец периода должен быть не раньше начала.")
+    zone = report_timezone(tz)
+    return xlsx_download(
+        db, f"achievements-{start}-{end}.xlsx", lambda output: grants_xlsx(db, start, end, zone, q, output),
+    )
 
 
 def validate_subjects(db: Session, subjects: dict[str, set[int]], previous: dict[str, list[int]] | None = None):
