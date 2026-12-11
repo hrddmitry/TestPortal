@@ -15,6 +15,8 @@ export interface Currency extends CurrencyForm {
   archived_at: string | null;
 }
 
+export type CurrencyOption = Pick<Currency, "id" | "name" | "icon_png">;
+
 export interface Wallet {
   currencies: Currency[];
   balances: Record<number, string>;

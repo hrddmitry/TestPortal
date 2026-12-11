@@ -13,6 +13,13 @@ def lock_access_changes(db: Session) -> None:
     db.execute(select(func.pg_advisory_xact_lock(204512337, 1)))
 
 
+def lock_and_check_permission(db: Session, actor: User, code: str) -> None:
+    lock_access_changes(db)
+    db.refresh(actor)
+    if not actor.is_active or actor.deleted_at is not None or code not in resolve_access(db, actor).codes:
+        raise HTTPException(403, "Недостаточно прав для выполнения операции.")
+
+
 def protect_membership(
     db: Session, actor: User, subject: str, ids: set[int]
 ) -> None:

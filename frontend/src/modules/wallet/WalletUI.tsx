@@ -4,9 +4,9 @@ import { formatAmount } from "./wallet";
 import type { Currency, CurrencyForm } from "./wallet";
 import "./wallet.css";
 
-export function CurrencyIcon({ currency }: { currency: CurrencyForm }) {
+export function CurrencyIcon({ currency, alt = "" }: { currency: Pick<CurrencyForm, "icon_png">; alt?: string }) {
   return currency.icon_png
-    ? <img className="currency-icon" src={`data:image/png;base64,${currency.icon_png}`} alt="" />
+    ? <img className="currency-icon" src={`data:image/png;base64,${currency.icon_png}`} alt={alt} />
     : null;
 }
 

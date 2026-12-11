@@ -168,9 +168,14 @@
 }
 
 .task-facts .task-reward {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   color: #ffe0a6;
   background: #4a3c2a;
 }
+
+.task-reward .currency-icon { width: 16px; height: 16px; flex: none; }
 
 .task-status {
   color: #e4e9f4;

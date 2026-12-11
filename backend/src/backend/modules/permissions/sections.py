@@ -42,17 +42,29 @@ SECTIONS_BY_KEY = {section.key: section for section in SECTIONS}
 BUILTIN_RIGHTS = {
     "training.review": "Проверка",
     "tasks.review": "Проверка заданий",
-    "colleagues.wallet_manage": "Управление валютами сотрудников",
 }
-BUILTIN_NAMES = BUILTIN_RIGHTS | {
+ADMIN_RIGHTS = {
+    "users.manage": "Управление учётными записями",
+    "settings.groups_manage": "Управление группами",
+    "settings.directory_manage": "Управление отделами и должностями",
+    "settings.currencies_manage": "Управление справочником валют",
+    "colleagues.wallet_manage": "Управление балансами сотрудников",
+}
+LEGACY_SETTINGS_RIGHTS = {
+    "settings.groups_manage": "groups.manage",
+    "settings.directory_manage": "access.manage",
+    "settings.currencies_manage": "permissions.manage",
+}
+BUILTIN_NAMES = BUILTIN_RIGHTS | ADMIN_RIGHTS | {
     "access.manage": "Управление отделами и должностями",
     "groups.manage": "Управление группами",
     "permissions.manage": "Управление правами",
-    "users.manage": "Управление сотрудниками",
 }
 
 
 def extra_section(code: str) -> str | None:
+    if code in LEGACY_SETTINGS_RIGHTS or code == "settings.groups_view":
+        return None
     section, separator, capability = code.partition(".")
     if separator and section in SECTIONS_BY_KEY and capability and capability not in {"view", "manage"}:
         return section

@@ -4,15 +4,15 @@ from sqlalchemy.orm import Session
 from backend.core.database import get_db
 from backend.modules.access import crud, schemas
 from backend.modules.access.models import Department, Position
-from backend.modules.access.public_api import list_departments, list_positions
-from backend.modules.auth.membership import lock_access_changes, protect_membership
+from backend.modules.access.public_api import list_departments as fetch_departments, list_positions as fetch_positions
+from backend.modules.auth.membership import lock_and_check_permission, protect_membership
 from backend.modules.auth.permissions import require_permission
 from backend.modules.users.models import User
 from backend.modules.users.public_api import AssignmentConflict
 
 
 router = APIRouter(prefix="/api/access", tags=["access"])
-manage_directory = require_permission("permissions.manage", "access.manage")
+manage_directory = require_permission("settings.directory_manage")
 
 
 def assignment_conflict() -> HTTPException:
@@ -24,7 +24,7 @@ def list_departments(
     db: Session = Depends(get_db),
     current_user: User = Depends(manage_directory),
 ) -> list[Department]:
-    return list_departments(db)
+    return fetch_departments(db)
 
 
 @router.post(
@@ -68,7 +68,7 @@ def update_department(
     current_user: User = Depends(manage_directory),
 ) -> Department:
     if data.add_users or data.remove_users:
-        lock_access_changes(db)
+        lock_and_check_permission(db, current_user, "settings.directory_manage")
         ids = {department_id, *(value for value in data.add_users.values() if value is not None)}
         protect_membership(db, current_user, "departments", ids)
     department = crud.get_department(db, department_id, lock=True)
@@ -117,7 +117,7 @@ def delete_department(
     db: Session = Depends(get_db),
     current_user: User = Depends(manage_directory),
 ) -> Department:
-    lock_access_changes(db)
+    lock_and_check_permission(db, current_user, "settings.directory_manage")
     protect_membership(db, current_user, "departments", {department_id})
     department = crud.get_department(db, department_id, lock=True)
     if department is None or department.deleted_at is not None:
@@ -133,7 +133,7 @@ def list_positions(
     db: Session = Depends(get_db),
     current_user: User = Depends(manage_directory),
 ) -> list[Position]:
-    return list_positions(db)
+    return fetch_positions(db)
 
 
 @router.post(
@@ -177,7 +177,7 @@ def update_position(
     current_user: User = Depends(manage_directory),
 ) -> Position:
     if data.add_users or data.remove_users:
-        lock_access_changes(db)
+        lock_and_check_permission(db, current_user, "settings.directory_manage")
         ids = {position_id, *(value for value in data.add_users.values() if value is not None)}
         protect_membership(db, current_user, "positions", ids)
     position = crud.get_position(db, position_id, lock=True)
@@ -226,7 +226,7 @@ def delete_position(
     db: Session = Depends(get_db),
     current_user: User = Depends(manage_directory),
 ) -> Position:
-    lock_access_changes(db)
+    lock_and_check_permission(db, current_user, "settings.directory_manage")
     protect_membership(db, current_user, "positions", {position_id})
     position = crud.get_position(db, position_id, lock=True)
     if position is None or position.deleted_at is not None:

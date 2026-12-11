@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { apiRequest } from "../../api";
 import ImageCropDialog from "../../components/ImageCropDialog";
@@ -7,6 +7,8 @@ import { decodePhoto, encodePhoto, PHOTO_ACCEPT, prepareSquarePhoto } from "../.
 import SubjectPicker from "../../components/SubjectPicker";
 import type { Subject } from "../../components/SubjectPicker";
 import { useApiResource } from "../../components/useApiResource";
+import CurrencySelect from "../wallet/CurrencySelect";
+import type { CurrencyOption } from "../wallet/wallet";
 import AchievementHolders from "./AchievementHolders";
 import { BadgeImage, Dialog } from "./AchievementUI";
 import { PATH, RULES, emptyAudience } from "./achievements";
@@ -21,11 +23,13 @@ const VISIBILITY_HELP: Record<Visibility, string> = {
 };
 
 function RewardDialog({ currencies, currency, amount, onClose, onSave }: {
-  currencies: Record<string, string>; currency: string; amount: string; onClose: () => void;
-  onSave: (currency: string, amount: string) => void;
+  currencies: CurrencyOption[]; currency: number | null; amount: string; onClose: () => void;
+  onSave: (currency: number | null, amount: string) => void;
 }) {
   const [picked, setPicked] = useState(currency);
   const [value, setValue] = useState(amount);
+  const currencyField = useId();
+  const available = currencies.some(({ id }) => id === picked);
   const valid = !picked || (/^[1-9][0-9]{0,18}$/.test(value) && BigInt(value) <= 9223372036854775807n);
   return <Dialog label="Награды" onClose={onClose}>
     <h2>Награды</h2>
@@ -33,14 +37,12 @@ function RewardDialog({ currencies, currency, amount, onClose, onSave }: {
       event.preventDefault();
       if (valid) onSave(picked, picked ? value : "");
     }}>
-      <label className="field">Валюта
-        <select value={picked} onChange={(event) => setPicked(event.target.value)}>
-          <option value="">Без валютной награды</option>
-          {picked && !currencies[picked] && <option value={picked}>Текущая валюта</option>}
-          {Object.entries(currencies).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-        </select>
-      </label>
-      {picked && <label className="field"><span className="field-title">Сумма<RequiredMark /></span>
+      <div className="field">
+        <label htmlFor={currencyField}>Валюта</label>
+        <CurrencySelect id={currencyField} options={currencies} value={picked} onChange={setPicked}
+          emptyLabel="Без валютной награды" unavailableLabel="Награда недоступна" />
+      </div>
+      {available && <label className="field"><span className="field-title">Сумма<RequiredMark /></span>
         <input value={value} required inputMode="numeric" maxLength={19} onChange={(event) => setValue(event.target.value)} />
       </label>}
       <div className="achievement-actions">
@@ -82,8 +84,12 @@ function DefinitionForm({ item, options, onClose, onSaved, onChanged }: {
   const [repeatable, setRepeatable] = useState(item?.repeatable ?? false);
   const [rule, setRule] = useState<Rule | "">(item?.rule ?? "");
   const [ruleOpen, setRuleOpen] = useState(false);
-  const [currency, setCurrency] = useState(item?.currency_id ? String(item.currency_id) : "");
+  const [currency, setCurrency] = useState(item?.currency_id ?? null);
   const [amount, setAmount] = useState(item?.amount ?? "");
+  const currencies = options.currency_options ?? Object.entries(options.currencies).map(([id, name]) => ({
+    id: Number(id), name, icon_png: null,
+  }));
+  const currencyName = currencies.find(({ id }) => id === currency)?.name;
   const [rewardOpen, setRewardOpen] = useState(false);
   const [subjects, setSubjects] = useState(item?.subjects ?? emptyAudience());
   const [subject, setSubject] = useState<Subject>("users");
@@ -128,7 +134,7 @@ function DefinitionForm({ item, options, onClose, onSaved, onChanged }: {
         method: item ? "PUT" : "POST", headers: item ? undefined : { "Idempotency-Key": key },
         body: JSON.stringify({
           title, description, hint, comment, visibility, repeatable, subjects, rule: rule || null,
-          currency_id: currency ? Number(currency) : null, amount: amount || null,
+          currency_id: currency, amount: amount || null,
           image: image?.encoded, version: item?.version,
         }),
       });
@@ -225,7 +231,7 @@ function DefinitionForm({ item, options, onClose, onSaved, onChanged }: {
             <small>Появится при открытии карточки.</small></label>
         </div>
         <div className="achievement-actions">
-          {currency && <span>{amount} · {options.currencies[currency] ?? "Текущая валюта"}</span>}
+          {currency && <span>{currencyName ? `${amount} · ${currencyName}` : "Награда недоступна"}</span>}
           <button type="button" onClick={() => setRewardOpen(true)}>{currency ? "Изменить награду" : "Добавить награду"}</button>
         </div>
       </fieldset>}
@@ -243,7 +249,7 @@ function DefinitionForm({ item, options, onClose, onSaved, onChanged }: {
         setImage({ file, encoded: await encodePhoto(file) });
         setBitmap(undefined);
       }} />}
-    {rewardOpen && <RewardDialog currency={currency} amount={amount} currencies={options.currencies}
+    {rewardOpen && <RewardDialog currency={currency} amount={amount} currencies={currencies}
       onClose={() => setRewardOpen(false)} onSave={(newCurrency, newAmount) => {
         setCurrency(newCurrency); setAmount(newAmount); setRewardOpen(false);
       }} />}

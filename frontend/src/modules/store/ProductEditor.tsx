@@ -1,14 +1,15 @@
 import RequiredMark from "../../components/RequiredMark";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { apiRequest } from "../../api";
 import ImageCropDialog from "../../components/ImageCropDialog";
 import { decodePhoto, encodePhoto, PHOTO_ACCEPT, prepareSquarePhoto } from "../../components/photo-upload";
 import { useApiResource } from "../../components/useApiResource";
-import { formatAmount } from "../wallet/wallet";
+import CurrencySelect from "../wallet/CurrencySelect";
+import type { CurrencyOption } from "../wallet/wallet";
 import { MAX_IMAGE_BYTES, MAX_STOCK, STORE_PATH } from "./store";
 import type { DraftImage, ManagedProduct } from "./store";
-import { StoreImage } from "./StoreUI";
+import { StoreCardPrice, StoreImage } from "./StoreUI";
 
 function ImagePicker({ slot, image, disabled, onPick, onRemove }: {
   slot: number;
@@ -51,7 +52,8 @@ export default function ProductEditor({ product, onClose, onSaved, hasAchievemen
   const [description, setDescription] = useState(product?.description ?? "");
   const [extra, setExtra] = useState(product?.extra_description ?? "");
   const [notice, setNotice] = useState(product?.purchase_notice ?? "");
-  const [currency, setCurrency] = useState(product ? String(product.currency_id) : "");
+  const [currency, setCurrency] = useState(product?.currency_id ?? null);
+  const currencyField = useId();
   const [price, setPrice] = useState(product?.price ?? "");
   const [stock, setStock] = useState(String(product?.stock ?? 0));
   const [automatic, setAutomatic] = useState(product?.automatic ?? false);
@@ -63,10 +65,10 @@ export default function ProductEditor({ product, onClose, onSaved, hasAchievemen
   const [revision, setRevision] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
-  const options = useApiResource<Record<string, string>>(`${STORE_PATH}/currencies`, revision);
+  const options = useApiResource<CurrencyOption[]>(`${STORE_PATH}/currency-options`, revision);
   const achievements = useApiResource<Record<string, string>>(hasAchievements ? `${STORE_PATH}/achievements` : null, revision);
-  const currencies = Object.entries(options.data ?? {}).sort((left, right) => left[1].localeCompare(right[1], "ru"));
-  const existingCurrency = product && !options.data?.[product.currency_id];
+  const currencies = (options.data ?? []).toSorted((left, right) => left.name.localeCompare(right.name, "ru"));
+  const selectedCurrency = currencies.find(({ id }) => id === currency);
   const cover = images.find((image) => image.slot === 0);
   const additional = images.filter((image) => image.slot !== 0).sort((a, b) => a.slot - b.slot);
   const nextSlot = [1, 2, 3, 4, 5].find((slot) => !additional.some((image) => image.slot === slot));
@@ -97,7 +99,7 @@ export default function ProductEditor({ product, onClose, onSaved, hasAchievemen
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (locked) return;
+    if (locked || currency === null) return;
     setSaving(true);
     setError(undefined);
     try {
@@ -106,7 +108,7 @@ export default function ProductEditor({ product, onClose, onSaved, hasAchievemen
         headers: product ? undefined : { "Idempotency-Key": key },
         body: JSON.stringify({
           title, description, extra_description: extra, purchase_notice: notice,
-          currency_id: Number(currency), price, stock: Number(stock), automatic, published, version: product?.version,
+          currency_id: currency, price, stock: Number(stock), automatic, published, version: product?.version,
           achievement_id: hasAchievements ? (achievement ? Number(achievement) : null) : undefined,
           images: images.map(({ slot, id, data }) => ({ slot, id, data })),
         }),
@@ -140,12 +142,11 @@ export default function ProductEditor({ product, onClose, onSaved, hasAchievemen
           <section aria-labelledby="store-editor-price" className="store-editor-section">
             <h3 id="store-editor-price">Цена и наличие</h3>
             <div className="store-fields">
-              <label className="field"><span className="field-title">Валюта<RequiredMark /></span>
-                <select value={currency} required onChange={(event) => setCurrency(event.target.value)}>
-                <option value="">Выберите валюту</option>
-                {existingCurrency && <option value={product.currency_id}>{product.currency_name ?? `Валюта №${product.currency_id}`}</option>}
-                {currencies.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-              </select></label>
+              <div className="field">
+                <label htmlFor={currencyField}>Валюта<RequiredMark /></label>
+                <CurrencySelect id={currencyField} options={currencies} value={currency} onChange={setCurrency}
+                  unavailableLabel="Цена недоступна" required />
+              </div>
               <label className="field"><span className="field-title">Цена<RequiredMark /></span>
                 <input inputMode="numeric" pattern="[0-9]+" maxLength={19}
                 value={price} onChange={(event) => setPrice(event.target.value)} required /></label>
@@ -201,7 +202,10 @@ export default function ProductEditor({ product, onClose, onSaved, hasAchievemen
             <StoreImage id={preview?.id} file={preview?.file} />
             <div className="store-product-body">
               <div className="store-card-meta">
-                <strong>{/^[0-9]+$/.test(price) ? formatAmount(price) : "0"} {options.data?.[currency] ?? (existingCurrency ? product.currency_name : "")}</strong>
+                {selectedCurrency
+                  ? <StoreCardPrice price={/^[0-9]+$/.test(price) ? price : "0"}
+                    currencyName={selectedCurrency.name} iconPng={selectedCurrency.icon_png} />
+                  : <strong>Цена недоступна</strong>}
                 <span className={Number(stock) > 0 ? "store-in-stock" : "store-out-of-stock"}>{Number(stock) > 0 ? "В наличии" : "Нет в наличии"}</span>
               </div>
               <h3>{title || "Без названия"}</h3>

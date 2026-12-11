@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Subject } from "../../components/SubjectPicker";
+import type { CurrencyOption } from "../wallet/wallet";
 
 export { useApiResource as useTaskResource } from "../../components/useApiResource";
 export { downloadObjectUrl } from "../../components/download";
@@ -40,6 +41,7 @@ export type Task = {
   cooldown_value: number | null;
   cooldown_unit: "hours" | "days" | null;
   reward: { currency_id: number; name: string | null; amount: string } | null;
+  currency_icons?: Record<number, string>;
   cover_id: number | null;
 };
 
@@ -56,7 +58,7 @@ export type MyTask = Task & { mine: Mine };
 export type TaskDetail = Task & { materials: TaskFile[] };
 export type MyTaskDetail = TaskDetail & { mine: Mine; history: Attempt[] };
 export type ManagedTask = TaskDetail & { audience: Audience };
-export type TaskPage<T> = { items: T[]; next: number | null };
+export type TaskPage<T> = { items: T[]; next: number | null; currency_icons?: Record<number, string> };
 export const TASK_PAGE_SIZE = 25;
 
 export function useTaskPager(scope = "") {
@@ -81,7 +83,7 @@ export function useTaskSearch(query: string) {
 }
 export type Person = { id: number; name: string };
 export type EditOptions = Record<AudienceKind, Record<string, string>> & {
-  currencies: Person[];
+  currencies: CurrencyOption[];
   wallet_enabled: boolean;
 };
 

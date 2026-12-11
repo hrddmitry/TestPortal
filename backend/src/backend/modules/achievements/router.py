@@ -21,7 +21,7 @@ from backend.modules.achievements.public_api import AchievementConflict, RewardU
 from backend.modules.auth.permissions import require_permission
 from backend.modules.permissions.section_access import resolve_access
 from backend.modules.users.public_api import User, colleague_cards, matching_colleague_ids
-from backend.modules.wallet.public_api import MAX_AMOUNT, available_currency_ids, available_currency_labels
+from backend.modules.wallet.public_api import MAX_AMOUNT, available_currency_ids, available_currency_options
 
 router = APIRouter(prefix="/api/achievements", tags=["achievements"])
 Db = Annotated[Session, Depends(get_db)]
@@ -198,10 +198,12 @@ def acknowledge(grant_id: PathId, db: Db, actor: Actor):
 
 @router.get("/manage/options")
 def options(request: Request, db: Db, actor: Manager):
+    currencies = available_currency_options(db, "reward") if wallet_enabled(request) else []
     return {
         "subjects": {kind: [{"id": key, "name": label} for key, label in entries.items()]
                      for kind, entries in service.subject_options(db).items()},
-        "currencies": available_currency_labels(db, "reward") if wallet_enabled(request) else {},
+        "currencies": {item["id"]: item["name"] for item in currencies},
+        "currency_options": currencies,
     }
 
 

@@ -1,7 +1,20 @@
 import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import AuthenticatedImage from "../../components/AuthenticatedImage";
+import { CurrencyIcon } from "../wallet/WalletUI";
+import { formatAmount } from "../wallet/wallet";
 import { STORE_PATH } from "./store";
+
+export function StoreCardPrice({ price, currencyName, iconPng }: {
+  price: string;
+  currencyName: string | null;
+  iconPng?: string | null;
+}) {
+  return <strong className="store-card-price" title={currencyName ?? undefined}>
+    {formatAmount(price)}
+    <CurrencyIcon currency={{ icon_png: iconPng ?? null }} alt={currencyName ?? ""} />
+  </strong>;
+}
 
 export function StoreImage({ id, file, lazy = false, className = "" }: {
   id?: number | null;

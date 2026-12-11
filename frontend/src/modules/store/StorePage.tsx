@@ -5,21 +5,21 @@ import { formatAmount } from "../wallet/wallet";
 import Checkout from "./Checkout";
 import ProductEditor from "./ProductEditor";
 import StoreOrders from "./StoreOrders";
-import { StoreImage, StorePager, StoreSearch } from "./StoreUI";
+import { StoreCardPrice, StoreImage, StorePager, StoreSearch } from "./StoreUI";
 import { STORE_PATH, readPendingPurchase } from "./store";
 import type { ManagedProduct, Order, Page, PendingPurchase, Product } from "./store";
 import "./store.css";
 
 type Tab = "catalog" | "mine" | "manage" | "orders";
 
-function ProductCard({ product, onOrder }: { product: Product; onOrder: () => void }) {
+function ProductCard({ product, iconPng, onOrder }: { product: Product; iconPng?: string; onOrder: () => void }) {
   return <article className="store-product">
     <button className="store-image-button" type="button" aria-label={`Открыть товар «${product.title}»`} onClick={onOrder}>
       <StoreImage id={product.images[0]?.id} lazy />
     </button>
     <div className="store-product-body">
       <div className="store-card-meta">
-        <strong>{formatAmount(product.price)} {product.currency_name}</strong>
+        <StoreCardPrice price={product.price} currencyName={product.currency_name} iconPng={iconPng} />
         <span className="store-in-stock">В наличии</span>
       </div>
       <h3>{product.title}</h3>
@@ -44,7 +44,9 @@ function Products({ manage, refresh, onOrder, hasAchievements }: {
   if (query.trim()) params.set("q", query.trim());
   if (cursors.length) params.set("before", String(cursors.at(-1)));
   const path = `${STORE_PATH}/${manage ? "products" : "catalog"}?${params}`;
-  const resource = useApiResource<Page<Product | ManagedProduct>>(path, revision + refresh, true);
+  const resource = useApiResource<Page<Product | ManagedProduct> & { currency_icons?: Record<number, string> }>(
+    path, revision + refresh, true,
+  );
 
   async function move(product: ManagedProduct, direction: "up" | "down") {
     setMoving(true);
@@ -110,13 +112,15 @@ function Products({ manage, refresh, onOrder, hasAchievements }: {
             <p className="store-secondary">{product.description || (product.published ? "Опубликован" : "Черновик")}</p>
           </div>
         </div>
-        <div>{formatAmount(product.price)} {product.currency_name}</div>
+        <div>{product.currency_name ? `${formatAmount(product.price)} ${product.currency_name}` : "Цена недоступна"}</div>
         <span className="store-stock-count" aria-label={`Остаток ${product.stock} шт.`}>{product.stock}</span>
         <button type="button" onClick={() => setEditing(product)}>Изменить</button>
       </article>)}
     </div>}
     {!manage && <div className="store-products">
-      {products.map((product) => <ProductCard key={product.id} product={product} onOrder={() => onOrder(product)} />)}
+      {products.map((product) => product.currency_name &&
+        <ProductCard key={product.id} product={product} iconPng={resource.data?.currency_icons?.[product.currency_id]}
+          onOrder={() => onOrder(product)} />)}
     </div>}
     <StorePager back={cursors.length ? () => setCursors((values) => values.slice(0, -1)) : undefined}
       forward={next == null ? undefined : () => setCursors((values) => [...values, next])} />

@@ -33,10 +33,17 @@ export default function WalletHistory({ path, initialCurrency = null, onReverse 
     if (before) params.set("before", before);
     apiRequest<HistoryPage>(`${path}?${params}`, { signal: controller.signal }).then((page) => {
       if (controller.signal.aborted) return;
-      setHistory((previous) => ({
-        ...page,
-        items: before && previous ? [...previous.items, ...page.items] : page.items,
-      }));
+      if (currency !== null && !page.currencies.some((item) => item.id === currency)) {
+        setCurrency(null);
+        setBefore(null);
+        setHistory(null);
+        return;
+      }
+      const visibleIds = new Set(page.currencies.map((item) => item.id));
+      setHistory((previous) => {
+        const items = before && previous ? [...previous.items, ...page.items] : page.items;
+        return { ...page, items: items.filter((item) => visibleIds.has(item.currency_id)) };
+      });
       setError("");
     }).catch((failure) => {
       if (!controller.signal.aborted) setError(walletError(failure));

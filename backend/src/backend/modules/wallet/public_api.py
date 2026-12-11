@@ -1,6 +1,7 @@
-from typing import Literal
+from base64 import b64encode
+from typing import Literal, TypedDict
 
-from sqlalchemy import select
+from sqlalchemy import case, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -17,6 +18,12 @@ PURPOSE_COLUMNS = {
 
 class WalletConflict(Exception):
     pass
+
+
+class CurrencyOption(TypedDict):
+    id: int
+    name: str
+    icon_png: str | None
 
 
 def balance_amount(db: Session, user_id: int, currency_id: int) -> int:
@@ -46,10 +53,36 @@ def available_currency_labels(db: Session, purpose: Purpose) -> dict[int, str]:
     ).all())
 
 
+def available_currency_options(
+    db: Session, purpose: Purpose, *, currency_ids: set[int] | None = None,
+) -> list[CurrencyOption]:
+    statement = select(Currency.id, Currency.name, Currency.icon_image).where(*_available_for(purpose))
+    if currency_ids is not None:
+        if not currency_ids:
+            return []
+        statement = statement.where(Currency.id.in_(currency_ids))
+    rows = db.execute(statement.order_by(Currency.name, Currency.id))
+    return [
+        {"id": currency_id, "name": name, "icon_png": b64encode(image).decode("ascii") if image else None}
+        for currency_id, name, image in rows
+    ]
+
+
 def currency_labels(db: Session, currency_ids: set[int]) -> dict[int, str]:
     if not currency_ids:
         return {}
-    return dict(db.execute(select(Currency.id, Currency.name).where(Currency.id.in_(currency_ids))).all())
+    return dict(db.execute(
+        select(Currency.id, Currency.name).where(Currency.id.in_(currency_ids), Currency.archived_at.is_(None)),
+    ).all())
+
+
+def currency_icons(db: Session, currency_ids: set[int]) -> dict[int, str]:
+    if not currency_ids:
+        return {}
+    rows = db.execute(select(Currency.id, Currency.icon_image).where(
+        Currency.id.in_(currency_ids), Currency.archived_at.is_(None), Currency.icon_image.is_not(None),
+    ))
+    return {currency_id: b64encode(image).decode("ascii") for currency_id, image in rows}
 
 
 def reporting_transactions(source: str):
@@ -60,7 +93,7 @@ def reporting_transactions(source: str):
         Transaction.balance_before,
         Transaction.amount,
         Transaction.balance_after,
-        Currency.name.label("currency_name"),
+        case((Currency.archived_at.is_(None), Currency.name)).label("currency_name"),
     ).join(Currency, Currency.id == Transaction.currency_id).where(Transaction.source == source)
 
 

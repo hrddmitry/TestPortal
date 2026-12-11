@@ -14,6 +14,46 @@
   color: #b7bac5;
 }
 
+.permission-assignments .assignment-targets > legend { position: relative; }
+
+.assignment-help { display: inline-flex; margin-inline-start: 6px; vertical-align: middle; }
+.assignment-help-button {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid #79839d;
+  border-radius: 50%;
+  background: transparent;
+  color: #c9d5f3;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+}
+.assignment-help-button:hover,
+.assignment-help-button:focus-visible { border-color: #9ab6ff; color: #fff; }
+
+.assignment-help-tooltip {
+  position: absolute;
+  z-index: 3;
+  inset-block-start: 100%;
+  inset-inline-start: 0;
+  display: grid;
+  gap: 8px;
+  width: min(320px, calc(100vw - 96px));
+  padding: 12px;
+  border: 1px solid #52586a;
+  border-radius: 8px;
+  background: #20232f;
+  box-shadow: 0 4px 14px #0005;
+  color: #e4e4e8;
+  font-size: 13px;
+  line-height: 1.45;
+  visibility: hidden;
+}
+.assignment-help:not([data-dismissed="true"]):is(:hover, :focus-within) .assignment-help-tooltip {
+  visibility: visible;
+}
+
 .assignment-matrix,
 .assignment-matrix select {
   min-width: 0;
@@ -89,6 +129,16 @@
   gap: 12px;
   padding-bottom: 8px;
 }
+
+.assignment-admin {
+  min-width: 0;
+  margin: 16px 0 0;
+  padding: 8px 0 0;
+  border: 0;
+  border-top: 1px solid #444a58;
+}
+
+.assignment-admin legend { padding: 0 8px 0 0; font-size: 1.1rem; font-weight: 600; }
 
 @media (min-width: 1320px) {
   .assignment-section {

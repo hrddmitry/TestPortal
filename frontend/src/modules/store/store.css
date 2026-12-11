@@ -171,6 +171,14 @@
   gap: 4px 8px;
 }
 
+.store-card-price {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.store-card-price .currency-icon { flex: none; }
+
 .store-in-stock,
 .store-out-of-stock,
 .store-secondary {

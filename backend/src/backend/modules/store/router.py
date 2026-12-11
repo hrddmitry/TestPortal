@@ -21,7 +21,8 @@ from backend.modules.store.models import Order, Product, ProductImage
 from backend.modules.store.report import orders_xlsx
 from backend.modules.users.public_api import User, colleague_cards, matching_colleague_ids
 from backend.modules.wallet.public_api import (
-    MAX_AMOUNT, available_currency_ids, available_currency_labels, balance_amount, currency_labels,
+    MAX_AMOUNT, CurrencyOption, available_currency_ids, available_currency_labels, available_currency_options,
+    balance_amount, currency_labels,
 )
 
 router = APIRouter(prefix="/api/store", tags=["store"])
@@ -114,6 +115,10 @@ class Page[T](BaseModel):
     next: int | None
 
 
+class CatalogPage(Page[CatalogProduct]):
+    currency_icons: dict[int, str] = Field(default_factory=dict)
+
+
 class PurchaseInput(BaseModel):
     product_id: PositiveInteger
     quantity: Annotated[int, Field(strict=True, ge=1, le=1)] = 1
@@ -135,7 +140,7 @@ class OrderRead(BaseModel):
     id: int
     product_title: str
     quantity: int
-    currency_name: str
+    currency_name: str | None
     unit_price: str
     total: str
     status: OrderStatus
@@ -195,15 +200,22 @@ def list_products(db: Session, request: Request, before: int | None, search: str
         statement = statement.where(tuple_(rank, Product.id) < tuple_(previous_rank, before))
     rows = list(db.scalars(statement.order_by(rank.desc(), Product.id.desc()).limit(PAGE_SIZE + 1)))
     products = rows[:PAGE_SIZE]
-    labels = currency_labels(db, {product.currency_id for product in products}) if enabled else {}
+    currency_ids = {product.currency_id for product in products}
+    currencies = available_currency_options(db, "store", currency_ids=currency_ids) if catalog else []
+    labels = {item["id"]: item["name"] for item in currencies} if catalog else (
+        currency_labels(db, currency_ids) if enabled else {}
+    )
     images = gallery.gallery_refs(db, {product.id for product in products})
-    return {
+    result = {
         "items": [read_product(product, labels, images.get(product.id, [])) for product in products],
         "next": products[-1].id if len(rows) > PAGE_SIZE else None,
     }
+    if catalog:
+        result["currency_icons"] = {item["id"]: item["icon_png"] for item in currencies if item["icon_png"]}
+    return result
 
 
-@router.get("/catalog", response_model=Page[CatalogProduct])
+@router.get("/catalog", response_model=CatalogPage)
 def catalog(request: Request, db: Db, actor: Viewer, before: Cursor = None, q: Search = ""):
     return list_products(db, request, before, q, catalog=True)
 
@@ -270,6 +282,11 @@ def currencies(request: Request, db: Db, actor: Manager):
     return available_currency_labels(db, "store") if wallet_enabled(request) else {}
 
 
+@router.get("/currency-options")
+def currency_options(request: Request, db: Db, actor: Manager) -> list[CurrencyOption]:
+    return available_currency_options(db, "store") if wallet_enabled(request) else []
+
+
 @router.get("/achievements")
 def achievement_options(request: Request, db: Db, actor: Manager):
     if not achievements_enabled(request):
@@ -320,7 +337,7 @@ def create_product(
     return result
 
 
-def read_order(order: Order, buyers, departments, positions, images) -> ManagedOrder:
+def read_order(order: Order, buyers, departments, positions, images, visible_currencies: dict[int, str]) -> ManagedOrder:
     buyer = buyers.get(order.buyer_id)
     gallery_images = images.get(order.product_id, [])
     return ManagedOrder(
@@ -328,7 +345,8 @@ def read_order(order: Order, buyers, departments, positions, images) -> ManagedO
         buyer_avatar=buyer.avatar if buyer else None,
         buyer_department=departments.get(buyer.department_id) if buyer else None,
         buyer_position=positions.get(buyer.position_id) if buyer else None,
-        product_title=order.product_title, quantity=order.quantity, currency_name=order.currency_name,
+        product_title=order.product_title, quantity=order.quantity,
+        currency_name=order.currency_name if order.currency_id in visible_currencies else None,
         unit_price=str(order.unit_price), total=str(order.unit_price * order.quantity),
         status=order.status, created_at=order.created_at, updated_at=order.updated_at,
         image_id=gallery_images[0]["id"] if gallery_images else None,
@@ -343,7 +361,8 @@ def order_views(db: Session, page: list[Order], *, managed: bool) -> list[Manage
         {buyer.position_id for buyer in buyers.values() if buyer.position_id is not None},
     )
     images = gallery.gallery_refs(db, {order.product_id for order in page})
-    return [read_order(order, buyers, departments, positions, images) for order in page]
+    visible_currencies = currency_labels(db, {order.currency_id for order in page})
+    return [read_order(order, buyers, departments, positions, images, visible_currencies) for order in page]
 
 
 def order_conditions(status: OrderFilter | None, search: str, buyer_id: int | None = None):

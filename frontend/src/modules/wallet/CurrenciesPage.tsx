@@ -146,6 +146,7 @@ function CurrencyEditor({ currency, onClose, onSaved }: {
 
 export default function CurrenciesPage({ onChanged }: { onChanged: () => void }) {
   const [catalog, setCatalog] = useState<Currency[] | null>(null);
+  const [showArchived, setShowArchived] = useState(false);
   const [editor, setEditor] = useState<{ currency: Currency | null } | null>(null);
   const [error, setError] = useState("");
   const [updating, setUpdating] = useState(false);
@@ -179,16 +180,25 @@ export default function CurrenciesPage({ onChanged }: { onChanged: () => void })
     }
   }
 
+  const visibleCurrencies = catalog?.filter((currency) => Boolean(currency.archived_at) === showArchived);
+
   return (
     <section className="wallet-section">
       <div className="wallet-section-heading">
         <h2>Валюты</h2>
+        <select className="currency-filter" aria-label="Статус валют"
+          value={showArchived ? "archived" : "current"} onChange={(event) => setShowArchived(event.target.value === "archived")}>
+          <option value="current">Актуальные</option>
+          <option value="archived">В архиве</option>
+        </select>
         <button className="primary" disabled={!catalog} onClick={() => setEditor({ currency: null })}>Создать валюту</button>
       </div>
       {error && <p className="error" role="alert">{error}</p>}
       {!catalog && !error && <p className="muted" role="status">Загрузка валют…</p>}
-      {catalog?.length === 0 && <p className="muted">В справочнике пока нет валют.</p>}
-      {catalog?.map((currency) => (
+      {visibleCurrencies?.length === 0 && <p className="muted">
+        {showArchived ? "В архиве пока нет валют." : "Актуальных валют пока нет."}
+      </p>}
+      {visibleCurrencies?.map((currency) => (
         <article className="currency-row" key={currency.id}>
           <CurrencyIcon currency={currency} />
           <div className="currency-row-detail">

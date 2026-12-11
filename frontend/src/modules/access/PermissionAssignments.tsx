@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { apiRequest } from "../../api";
 import SubjectPicker from "../../components/SubjectPicker";
 import type { Subject, SubjectOptions } from "../../components/SubjectPicker";
@@ -14,10 +14,12 @@ const SUBJECT_WORDING: Record<Subject, { pick: string; selected: string; one: st
 type Level = "inherit" | "deny" | "view" | "manage";
 type State = Level | "allow";
 type Saved = Record<string, State | "mixed">;
+type Right = { code: string; name: string };
 
 interface Catalog {
   subjects: SubjectOptions;
-  sections: { key: string; name: string; rights: { code: string; name: string }[] }[];
+  sections: { key: string; name: string; rights: Right[] }[];
+  admin_rights: Right[];
 }
 
 const LEVELS: readonly [Level, string][] = [
@@ -28,6 +30,30 @@ const LEVELS: readonly [Level, string][] = [
 ];
 
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : "Ошибка запроса";
+
+function InheritanceHint() {
+  const id = useId();
+  const [dismissed, setDismissed] = useState(false);
+
+  return <span className="assignment-help" data-dismissed={dismissed}
+    onPointerEnter={() => setDismissed(false)} onFocus={() => setDismissed(false)}>
+    <button className="assignment-help-button" type="button" aria-label="Правила наследования" aria-describedby={id}
+      onClick={(event) => {
+        event.currentTarget.focus();
+        setDismissed(false);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") setDismissed(true);
+      }}>?</button>
+    <span className="assignment-help-tooltip" id={id} role="tooltip">
+      <span><strong>«Наследовать»</strong> снимает явное назначение в этой строке после сохранения.</span>
+      <span><strong>Порядок приоритета</strong><br />
+        Пользователь → должность → отдел → группы → доступ по умолчанию. Применяется первое заданное правило.
+      </span>
+      <span>На уровне групп любой запрет имеет приоритет. Если запрета нет, применяется самый высокий уровень доступа.</span>
+    </span>
+  </span>;
+}
 
 export default function PermissionAssignments({ onProfileChanged }: {
   onProfileChanged: () => Promise<void>;
@@ -142,10 +168,36 @@ function AssignmentEditor({ catalog, onProfileChanged }: {
     }
   }
 
+  function renderRight({ code, name }: Right) {
+    const rightState = draft[code] ?? (saved ? saved[code] ?? "inherit" : "");
+    return code.endsWith(".review") ? (
+      <label className="assignment-check" key={code}>
+        <input
+          type="checkbox"
+          checked={rightState === "allow"}
+          ref={(input) => { if (input) input.indeterminate = rightState === "mixed"; }}
+          onChange={(event) => change(code, event.target.checked ? "allow" : "inherit")}
+        />
+        {name}
+      </label>
+    ) : (
+      <label className="field" key={code}>
+        <span>{name}</span>
+        <select value={rightState} onChange={(event) => change(code, event.target.value as State)}>
+          <option value="" disabled>-</option>
+          <option value="mixed" disabled>Разные права</option>
+          <option value="inherit">Наследовать</option>
+          <option value="allow">Разрешить</option>
+          <option value="deny">Запретить</option>
+        </select>
+      </label>
+    );
+  }
+
   return (
     <div className="permission-assignments">
       <SubjectPicker subjects={catalog.subjects} subject={subject} selectedIds={selectedIds}
-        onSubjectChange={changeSubject} onToggle={toggle} disabled={saving} />
+        onSubjectChange={changeSubject} onToggle={toggle} disabled={saving} legendHint={<InheritanceHint />} />
 
       <form className="assignment-matrix" onSubmit={(event) => { event.preventDefault(); void save(); }}>
         <div className="assignment-heading">
@@ -179,37 +231,15 @@ function AssignmentEditor({ catalog, onProfileChanged }: {
                 ))}
               </div>
               {rights.length > 0 && (
-                <div className="assignment-extras">
-                  {rights.map(({ code, name: rightName }) => {
-                    const rightState = draft[code] ?? (saved ? saved[code] ?? "inherit" : "");
-                    return code.endsWith(".review") ? (
-                      <label className="assignment-check" key={code}>
-                        <input
-                          type="checkbox"
-                          checked={rightState === "allow"}
-                          ref={(input) => { if (input) input.indeterminate = rightState === "mixed"; }}
-                          onChange={(event) => change(code, event.target.checked ? "allow" : "inherit")}
-                        />
-                        {rightName}
-                      </label>
-                    ) : (
-                      <label className="field" key={code}>
-                        <span>{rightName}</span>
-                        <select value={rightState} onChange={(event) => change(code, event.target.value as State)}>
-                          <option value="" disabled>-</option>
-                          <option value="mixed" disabled>Разные права</option>
-                          <option value="inherit">Наследовать</option>
-                          <option value="allow">Разрешить</option>
-                          <option value="deny">Запретить</option>
-                        </select>
-                      </label>
-                    );
-                  })}
-                </div>
+                <div className="assignment-extras">{rights.map(renderRight)}</div>
               )}
             </fieldset>
           );
         })}
+        <fieldset className="assignment-admin" disabled={!saved || saving}>
+          <legend>Административные доступы</legend>
+          <div className="assignment-extras">{catalog.admin_rights.map(renderRight)}</div>
+        </fieldset>
       </form>
     </div>
   );

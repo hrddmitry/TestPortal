@@ -54,6 +54,7 @@ function ColleagueList({ users, onSelect, wallet, onAdjust, onCreate }: {
   onCreate?: () => void;
 }) {
   const [query, setQuery] = useState("");
+  const currencies = wallet?.currencies.filter(({ archived_at }) => !archived_at) ?? [];
   const terms = query.toLocaleLowerCase("ru").trim().split(/\s+/);
   const matches = users.filter((user) => {
     const nameAndEmail = `${nameOf(user)} ${user.email}`.toLocaleLowerCase("ru");
@@ -81,11 +82,11 @@ function ColleagueList({ users, onSelect, wallet, onAdjust, onCreate }: {
                   {"is_active" in user && !user.is_active && <small>Неактивен</small>}
                 </span>
               </button>
-              {wallet && <div className="wallet-pills">
-                {wallet.currencies.map((currency) => {
+              {wallet && currencies.length > 0 && <div className="wallet-pills">
+                {currencies.map((currency) => {
                   const balance = wallet.balances[user.id]?.[currency.id] ?? "0";
                   return <CurrencyAmount key={currency.id} currency={currency} amount={balance}
-                    onClick={currency.published && !currency.archived_at
+                    onClick={currency.published
                       ? () => onAdjust({ userId: user.id, name: nameOf(user), currency, balance }) : undefined} />;
                 })}
               </div>}

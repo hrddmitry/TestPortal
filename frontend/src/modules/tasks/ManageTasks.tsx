@@ -5,6 +5,7 @@ import ImageCropDialog from "../../components/ImageCropDialog";
 import { drawImageCrop } from "../../components/image-crop";
 import type { ImageCrop } from "../../components/image-crop";
 import SubjectPicker from "../../components/SubjectPicker";
+import CurrencySelect from "../wallet/CurrencySelect";
 import { FileDrop, LoadState, TaskCard, TaskCover, TaskPagination } from "./TaskComponents";
 import {
   MAX_FILES_BYTES, PATH, TASK_PAGE_SIZE, displayDate, errorText, taskForm, useTaskPager, useTaskResource, useTaskSearch,
@@ -167,6 +168,7 @@ function TaskEditor({ task, options, onClose, onSaved }: {
   const kept = (task?.materials ?? []).filter(({ id }) => !removed.includes(id));
   const savingBlocked = busy || preparingCover || coverDraft !== null;
   const currencyField = useId();
+  const canEditRewardAmount = options.currencies.some(({ id }) => id === currency);
   const currencyHint = options.currencies.length > 0
     ? null
     : options.wallet_enabled === false
@@ -278,17 +280,12 @@ function TaskEditor({ task, options, onClose, onSaved }: {
             <div className="task-fields-pair">
               <div className="field">
                 <label htmlFor={currencyField}>Валюта награды</label>
-                <select id={currencyField} aria-describedby={currencyHint ? `${currencyField}-hint` : undefined}
-                  value={currency ?? ""} onChange={(event) => setCurrency(Number(event.target.value) || null)}>
-                  <option value="">Без награды</option>
-                  {currency && !options.currencies.some(({ id }) => id === currency) && (
-                    <option value={currency}>{task?.reward?.name ?? "Недоступная валюта"}</option>
-                  )}
-                  {options.currencies.map(({ id, name }) => <option value={id} key={id}>{name}</option>)}
-                </select>
+                <CurrencySelect id={currencyField} options={options.currencies} value={currency} onChange={setCurrency}
+                  emptyLabel="Без награды" unavailableLabel="Награда недоступна"
+                  describedBy={currencyHint ? `${currencyField}-hint` : undefined} />
                 {currencyHint && <p className="muted task-field-note" id={`${currencyField}-hint`}>{currencyHint}</p>}
               </div>
-              {currency !== null && <label className="field">
+              {canEditRewardAmount && <label className="field">
                 <span className="field-title">Сумма<RequiredMark /></span>
                 <input value={amount} aria-required="true" inputMode="numeric" maxLength={19} onChange={(event) => setAmount(event.target.value)} />
               </label>}
@@ -432,7 +429,7 @@ export default function ManageTasks() {
     <LoadState loading={catalog.loading} error={catalog.error} onRetry={reload} />
     {tasks?.length === 0 && <p className="muted">{query.trim() ? "Задания не найдены." : "Заданий пока нет."}</p>}
     {tasks && <div className="task-grid">{tasks.map((task) => <TaskCard task={task} key={task.id}
-      onOpen={() => setSelected(task.id)} aside={<span className="task-status">
+      currencyIcons={catalog.data?.currency_icons} onOpen={() => setSelected(task.id)} aside={<span className="task-status">
         {task.archived_at ? "В архиве" : !task.published ? "Снято с публикации" : task.expired ? "Неактивно" : "Опубликовано"}
       </span>} />)}</div>}
     <TaskPagination pager={pager} next={catalog.data?.next ?? null} />

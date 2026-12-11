@@ -2,7 +2,7 @@
 from sqlalchemy.orm import Session
 
 from backend.core.database import get_db
-from backend.modules.auth.membership import lock_access_changes, protect_membership
+from backend.modules.auth.membership import lock_and_check_permission, protect_membership
 from backend.modules.auth.permissions import require_permission
 from backend.modules.groups import crud, schemas
 from backend.modules.groups.models import Group
@@ -10,8 +10,8 @@ from backend.modules.users.models import User
 
 
 router = APIRouter(prefix="/api/groups", tags=["groups"])
-view_groups = require_permission("permissions.manage", "groups.view")
-manage_groups = require_permission("permissions.manage", "groups.manage")
+view_groups = require_permission("settings.groups_view")
+manage_groups = require_permission("settings.groups_manage")
 
 
 def get_active_group(db: Session, group_id: int, *, for_update: bool = False) -> Group:
@@ -86,7 +86,7 @@ def delete_group(
     db: Session = Depends(get_db),
     current_user: User = Depends(manage_groups),
 ) -> Group:
-    lock_access_changes(db)
+    lock_and_check_permission(db, current_user, "settings.groups_manage")
     group = get_active_group(db, group_id, for_update=True)
     protect_membership(db, current_user, "groups", {group_id})
     return crud.soft_delete_group(db, group)
@@ -109,7 +109,7 @@ def update_group_rules(
     db: Session = Depends(get_db),
     current_user: User = Depends(manage_groups),
 ) -> schemas.GroupRules:
-    lock_access_changes(db)
+    lock_and_check_permission(db, current_user, "settings.groups_manage")
     get_active_group(db, group_id, for_update=True)
     protect_membership(db, current_user, "groups", {group_id})
     try:
@@ -139,7 +139,7 @@ def add_group_member(
     db: Session = Depends(get_db),
     current_user: User = Depends(manage_groups),
 ) -> list[schemas.GroupMemberRead]:
-    lock_access_changes(db)
+    lock_and_check_permission(db, current_user, "settings.groups_manage")
     get_active_group(db, group_id, for_update=True)
     protect_membership(db, current_user, "groups", {group_id})
     user = db.get(User, user_id, populate_existing=True, with_for_update=True)
@@ -165,7 +165,7 @@ def remove_group_member(
     db: Session = Depends(get_db),
     current_user: User = Depends(manage_groups),
 ) -> list[schemas.GroupMemberRead]:
-    lock_access_changes(db)
+    lock_and_check_permission(db, current_user, "settings.groups_manage")
     get_active_group(db, group_id, for_update=True)
     protect_membership(db, current_user, "groups", {group_id})
     user = db.get(User, user_id, with_for_update=True)

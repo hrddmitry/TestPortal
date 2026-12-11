@@ -2,6 +2,7 @@ import { useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { apiResponse } from "../../api";
 import AuthenticatedImage from "../../components/AuthenticatedImage";
+import { CurrencyIcon } from "../wallet/WalletUI";
 import {
   MAX_FILES_BYTES, PATH, STATUS, displayDate, displaySize, downloadObjectUrl, errorText,
 } from "./tasks";
@@ -27,23 +28,30 @@ export function TaskStatusLabel({ status }: { status: TaskStatus }) {
   return <span className={`task-status task-status-${status}`}>{STATUS[status]}</span>;
 }
 
-export function TaskFacts({ task }: { task: Task }) {
+export function TaskFacts({ task, currencyIcons = task.currency_icons }: {
+  task: Task; currencyIcons?: Record<number, string>;
+}) {
+  const reward = task.reward;
   return <span className="task-facts">
     {task.repeatable && <span>Повторяемое</span>}
     {task.deadline && <span>До {displayDate(task.deadline)}</span>}
-    {task.reward && <span className="task-reward">{task.reward.amount} · {task.reward.name ?? "Валюта"}</span>}
+    {reward?.name && <span className="task-reward" title={reward.name}>
+      {reward.amount}
+      <CurrencyIcon currency={{ icon_png: currencyIcons?.[reward.currency_id] ?? null }} alt={reward.name} />
+    </span>}
   </span>;
 }
 
-export function TaskCard({ task, onOpen, aside, details, actionLabel }: {
-  task: Task; onOpen: () => void; aside?: ReactNode; details?: ReactNode; actionLabel?: string;
+export function TaskCard({ task, currencyIcons, onOpen, aside, details, actionLabel }: {
+  task: Task; currencyIcons?: Record<number, string>; onOpen: () => void;
+  aside?: ReactNode; details?: ReactNode; actionLabel?: string;
 }) {
   return <button type="button" className="task-card" onClick={onOpen}>
     <TaskCover id={task.cover_id} lazy />
     <span className="task-card-main">
       <strong>{task.title}</strong>
       {details}
-      <TaskFacts task={task} />
+      <TaskFacts task={task} currencyIcons={currencyIcons} />
     </span>
     {(aside || actionLabel) && <span className="task-card-aside">
       {aside}

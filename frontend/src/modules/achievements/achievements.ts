@@ -1,4 +1,5 @@
 import type { Subject, SubjectOptions } from "../../components/SubjectPicker";
+import type { CurrencyOption } from "../wallet/wallet";
 
 export const PATH = "/api/achievements";
 export const RULES = {
@@ -36,7 +37,11 @@ export type Definition = Card & {
 };
 export type Page<T> = { items: T[]; next: number | null };
 export type Catalog = Page<Card> & { total: number; earned: number };
-export type Options = { subjects: SubjectOptions; currencies: Record<string, string> };
+export type Options = {
+  subjects: SubjectOptions;
+  currencies: Record<string, string>;
+  currency_options?: CurrencyOption[];
+};
 export type Holder = { id: number; name: string; user_id: number; received_at: string };
 export type Notification = { id: number; card: Card; text: string; comment: string; wallet_reward: boolean };
 export type Statistics = { id: number; title: string; grants: number; holders: number };

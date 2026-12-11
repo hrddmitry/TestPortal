@@ -8,6 +8,7 @@ from backend.modules.auth.membership import lock_access_changes
 from backend.modules.auth.permissions import require_permission
 from backend.modules.auth.security import hash_password
 from backend.modules.permissions.section_access import resolve_access
+from backend.modules.permissions.sections import ADMIN_RIGHTS
 from backend.modules.users import crud
 from backend.modules.users.models import User
 from backend.modules.users.schemas import (
@@ -35,7 +36,9 @@ def can_manage_account(db: Session, actor: User, target: User) -> bool:
     if "permissions.manage" in actor_codes:
         return True
     # Учитываем права неактивной учётной записи после её возможной активации.
-    return "permissions.manage" not in resolve_access(db, target, include_inactive_groups=True).codes
+    target_codes = resolve_access(db, target, include_inactive_groups=True).codes
+    protected = target_codes & ADMIN_RIGHTS.keys()
+    return "permissions.manage" not in target_codes and protected <= actor_codes
 
 
 def editable_account(db: Session, actor: User, user_id: int) -> User:

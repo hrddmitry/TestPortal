@@ -125,8 +125,11 @@ export default function StoreOrders({ manage, onRefund }: { manage: boolean; onR
           <StoreImage id={order.image_id} lazy />
           <div className="store-row-copy">
             <h3><span className="store-secondary">№{order.id}</span> {order.product_title}</h3>
-            <p><span className="store-secondary">Стоимость</span> <strong>{formatAmount(order.total)} {order.currency_name}</strong>
-              {order.quantity > 1 && <span className="store-secondary"> · {order.quantity} шт.</span>}</p>
+            {(order.currency_name || order.quantity > 1) && <p>
+              {order.currency_name && <><span className="store-secondary">Стоимость</span>{" "}
+                <strong>{formatAmount(order.total)} {order.currency_name}</strong></>}
+              {order.quantity > 1 && <span className="store-secondary">{order.currency_name && " · "}{order.quantity} шт.</span>}
+            </p>}
             {manage && "comment" in order && order.comment && <button className="store-text-button" type="button"
               onClick={() => setComment({ orderId: order.id, text: order.comment })}>Комментарий к заказу</button>}
           </div>

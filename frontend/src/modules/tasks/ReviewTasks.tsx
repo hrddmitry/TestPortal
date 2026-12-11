@@ -2,10 +2,10 @@ import { useState } from "react";
 import { apiRequest } from "../../api";
 import { AttemptHistory, LoadState, TaskCard, TaskCover, TaskFacts, TaskFileList, TaskStatusLabel } from "./TaskComponents";
 import { PATH, displayDate, errorText, useTaskResource } from "./tasks";
-import type { Attempt, Task, TaskDetail } from "./tasks";
+import type { Attempt, Task, TaskDetail, TaskPage } from "./tasks";
 
 type ReviewItem = { id: number; task: Task; participant: string; responsible: string | null; submitted_at: string };
-type ReviewPage = { items: ReviewItem[]; next: number | null };
+type ReviewPage = TaskPage<ReviewItem>;
 type ReviewDetail = {
   task: TaskDetail; attempt: Attempt; participant: string; responsible: string | null; can_decide: boolean;
 };
@@ -104,7 +104,7 @@ export default function ReviewTasks({ onReward }: { onReward: () => void }) {
     <LoadState loading={list.loading} error={list.error} onRetry={reload} />
     {list.data?.items.length === 0 && <p className="muted">Нет работ на проверке.</p>}
     {list.data && <>
-      <div className="task-grid">{list.data.items.map((item) => <TaskCard key={item.id} task={item.task}
+      <div className="task-grid">{list.data.items.map((item) => <TaskCard key={item.id} task={item.task} currencyIcons={list.data?.currency_icons}
         onOpen={() => setSelected(item)} actionLabel="Проверить"
         aside={<><TaskStatusLabel status="in_review" /><time>{displayDate(item.submitted_at)}</time></>}
         details={<><span className="task-card-secondary">Исполнитель: {item.participant}</span>

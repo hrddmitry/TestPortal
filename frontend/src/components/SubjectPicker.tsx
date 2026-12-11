@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useId, useState } from "react";
+import type { ReactNode } from "react";
 import "./subject-picker.css";
 
 const SUBJECTS = [
@@ -14,7 +15,8 @@ export type SubjectOptions = Partial<Record<Subject, { id: number; name: string 
 const normalized = (value: string) => value.trim().toLocaleLowerCase("ru").replaceAll("ё", "е");
 
 export default function SubjectPicker({
-  subjects, subject, selectedIds, onSubjectChange, onToggle, bulkSelection, disabled, label = "Кому назначить", tabs = false,
+  subjects, subject, selectedIds, onSubjectChange, onToggle, bulkSelection, disabled, label = "Кому назначить",
+  legendHint, tabs = false,
 }: {
   subjects: SubjectOptions;
   subject: Subject;
@@ -24,9 +26,11 @@ export default function SubjectPicker({
   bulkSelection?: { onChange: (ids: number[]) => void; limit: number };
   disabled?: boolean;
   label?: string;
+  legendHint?: ReactNode;
   tabs?: boolean;
 }) {
   const [query, setQuery] = useState("");
+  const labelId = useId();
   const selection = new Set(selectedIds);
   const searchTerms = normalized(query).split(/\s+/);
   const options = (subjects[subject] ?? []).filter(({ name }) => {
@@ -44,8 +48,8 @@ export default function SubjectPicker({
     onSubjectChange(key);
   }
 
-  return <fieldset className="assignment-targets" disabled={disabled}>
-    <legend>{label}</legend>
+  return <fieldset className="assignment-targets" disabled={disabled} aria-labelledby={labelId}>
+    <legend><span id={labelId}>{label}</span>{legendHint}</legend>
     {tabs ? <div className="assignment-subject-tabs" aria-label={label}>
       {[...categories].sort(([first], [second]) => Number(second === "users") - Number(first === "users"))
         .map(([key, name]) => <button key={key} type="button" aria-pressed={subject === key}

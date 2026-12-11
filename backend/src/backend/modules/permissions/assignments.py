@@ -8,11 +8,11 @@ from sqlalchemy.orm import Session
 
 from backend.core.database import get_db
 from backend.modules.access.public_api import Department, Position
-from backend.modules.auth.membership import lock_access_changes
+from backend.modules.auth.membership import lock_and_check_permission
 from backend.modules.auth.permissions import require_permission
 from backend.modules.groups.public_api import Group
 from backend.modules.permissions.models import Permission, Scope, section_assignments
-from backend.modules.permissions.sections import BUILTIN_RIGHTS, SECTIONS, SECTIONS_BY_KEY, extra_section
+from backend.modules.permissions.sections import ADMIN_RIGHTS, BUILTIN_RIGHTS, SECTIONS, SECTIONS_BY_KEY, extra_section
 from backend.modules.users.models import User
 
 router = APIRouter(prefix="/api/access-assignments", tags=["access assignments"])
@@ -50,6 +50,7 @@ class SectionRead(BaseModel):
 class Catalog(BaseModel):
     subjects: dict[Subject, list[Option]]
     sections: list[SectionRead]
+    admin_rights: list[ExtraRight]
 
 
 def _targets(
@@ -92,12 +93,14 @@ def catalog(
     extras = {section.key: [] for section in SECTIONS}
     rights = dict(db.execute(select(Permission.code, Permission.name)).all()) | BUILTIN_RIGHTS
     for code, name in sorted(rights.items(), key=lambda item: (item[1], item[0])):
-        if section_key := extra_section(code):
+        if (section_key := extra_section(code)) and code not in ADMIN_RIGHTS:
             extras[section_key].append(ExtraRight(code=code, name=name))
 
-    return Catalog(subjects=subjects, sections=[
-        SectionRead(key=section.key, name=section.name, rights=extras[section.key]) for section in SECTIONS
-    ])
+    return Catalog(
+        subjects=subjects,
+        sections=[SectionRead(key=section.key, name=section.name, rights=extras[section.key]) for section in SECTIONS],
+        admin_rights=[ExtraRight(code=code, name=name) for code, name in ADMIN_RIGHTS.items()],
+    )
 
 
 def _preview(db: Session, subject: Subject, ids: set[int]) -> dict[str, PreviewState]:
@@ -109,7 +112,7 @@ def _preview(db: Session, subject: Subject, ids: set[int]) -> dict[str, PreviewS
         rows = db.execute(statement.add_columns(table.c.scope)
                           .where(table.c.scope != Scope.DEFAULT).order_by(table.c.scope))
         visible = {(user_id, key): value for user_id, key, value, scope in rows
-                   if scope == Scope.ASSIGNMENT or extra_section(key)}
+                   if scope == Scope.ASSIGNMENT or key in ADMIN_RIGHTS or extra_section(key)}
     else:
         visible = {(subject_id, key): value for subject_id, key, value in db.execute(statement)}
     for (_, key), value in visible.items():
@@ -140,9 +143,9 @@ def update_assignments(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("permissions.manage")),
 ):
-    extra_codes = {key for key in data.changes if extra_section(key)}
+    extra_codes = {key for key in data.changes if key in ADMIN_RIGHTS or extra_section(key)}
     registered = set(db.scalars(select(Permission.code).where(Permission.code.in_(extra_codes)))) if extra_codes else set()
-    registered.update(BUILTIN_RIGHTS)
+    registered.update(BUILTIN_RIGHTS | ADMIN_RIGHTS)
     for key, state in data.changes.items():
         valid = (
             key in SECTIONS_BY_KEY and state in {"inherit", "deny", "view", "manage"}
@@ -151,7 +154,7 @@ def update_assignments(
         if not valid:
             raise HTTPException(422, "Неизвестный раздел, право или уровень доступа.")
 
-    lock_access_changes(db)
+    lock_and_check_permission(db, current_user, "permissions.manage")
     subject, ids = _targets(db, data, lock=True)
     table = section_assignments[subject]
     inherited = [key for key, state in data.changes.items() if state == "inherit"]

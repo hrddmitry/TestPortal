@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from backend.modules.access.public_api import Department, Position
 from backend.modules.groups.public_api import list_user_group_ids
 from backend.modules.permissions.models import Permission, Scope, section_assignments
-from backend.modules.permissions.sections import BUILTIN_NAMES, SECTIONS, Level, extra_section
+from backend.modules.permissions.sections import BUILTIN_NAMES, LEGACY_SETTINGS_RIGHTS, SECTIONS, Level, extra_section
 from backend.modules.users.models import User
 
 @dataclass
@@ -38,12 +38,30 @@ def resolve_access(db: Session, user: User, *, include_inactive_groups: bool = F
             for code in section_codes & capabilities.keys():
                 _apply_code(codes, code, bool(capabilities[code]))
 
+        if section.key == "colleagues" and "users.manage" in rules:
+            inherited = rules["users.manage"]
+            if section.key not in personal:
+                inherited = capabilities.get("users.manage", inherited)
+            allowed = personal.get("users.manage", inherited)
+            _apply_code(codes, "users.manage", level != Level.DENY and bool(allowed))
+
         if codes & management:
             codes.add(view_code)
             levels[section.key] = Level.MANAGE
         else:
             levels[section.key] = Level.VIEW if view_code in codes else Level.DENY
 
+    can_assign_permissions = "permissions.manage" in codes
+    settings_admin = set(LEGACY_SETTINGS_RIGHTS) | {"settings.groups_view"}
+    codes.difference_update(settings_admin)
+    for code, legacy_code in LEGACY_SETTINGS_RIGHTS.items():
+        allowed = rules.get(code, can_assign_permissions and legacy_code in codes)
+        _apply_code(codes, code, bool(allowed))
+    if "settings.groups_manage" in codes or can_assign_permissions and "groups.view" in codes:
+        codes.add("settings.groups_view")
+
+    if can_assign_permissions and "colleagues.view" in codes:
+        codes.add("colleagues.wallet_manage")
     for code in codes | rules.keys():
         section = extra_section(code)
         if section is None:
@@ -56,6 +74,10 @@ def resolve_access(db: Session, user: User, *, include_inactive_groups: bool = F
             _apply_code(codes, code, bool(capabilities[code]))
         elif code in rules:
             _apply_code(codes, code, bool(rules[code]))
+
+    if codes & settings_admin and levels["settings"] == Level.DENY:
+        codes.add("settings.view")
+        levels["settings"] = Level.VIEW
 
     registered = dict(db.execute(select(Permission.code, Permission.name).where(Permission.code.in_(codes))).all())
     names = set()

@@ -26,7 +26,7 @@ from backend.modules.tasks.models import EXPIRING_STATUSES, Attempt, TaskEvent, 
 from backend.modules.tasks.report import history_xlsx
 from backend.modules.tasks.schemas import LongText, ReviewInput, TaskInput, TemplateInput, TemplateRead, TemplateUpdate
 from backend.modules.users.public_api import User, colleague_full_name, list_colleague_labels
-from backend.modules.wallet.public_api import WalletConflict, available_currencies, record_transaction
+from backend.modules.wallet.public_api import WalletConflict, available_currency_options, record_transaction
 
 router = APIRouter(prefix="/api/tasks", tags=["tasks"])
 logger = logging.getLogger(__name__)
@@ -82,6 +82,13 @@ def page(rows: list[dict], limit: int | None, *, offset: int | None = None):
     if len(rows) > limit:
         next_page = rows[limit - 1]["id"] if offset is None else offset + limit
     return {"items": rows[:limit], "next": next_page}
+
+
+def task_page(db: Session, rows: list[dict], limit: int | None):
+    if limit is None:
+        return rows
+    result = page(rows, limit)
+    return result | {"currency_icons": service.reward_icons(db, result["items"])}
 
 
 def review_scope(db: Session, actor: User):
@@ -151,10 +158,10 @@ def update_template(task_id: PathId, data: TemplateUpdate, db: Db, actor: Manage
 def edit_options(db: Db, actor: Manager, request: Request):
     options = service.audience_options(db)
     has_wallet = wallet_enabled(request)
-    currencies = available_currencies(db, "reward") if has_wallet else []
+    currencies = available_currency_options(db, "reward") if has_wallet else []
     return options | {
         "wallet_enabled": has_wallet,
-        "currencies": [{"id": item.id, "name": item.name} for item in currencies],
+        "currencies": currencies,
     }
 
 
@@ -170,13 +177,13 @@ def management_list(
     if q.strip():
         query = query.where(matches_text(TaskTemplate.title, q.strip()))
     tasks = list(db.scalars(query.order_by(TaskTemplate.id.desc()).limit(limit + 1 if limit is not None else None)))
-    return page(service.serialize_tasks(db, tasks), limit)
+    return task_page(db, service.serialize_tasks(db, tasks), limit)
 
 
 @router.get("/manage/{task_id}")
 def management_detail(task_id: PathId, db: Db, actor: Manager):
     task = service.get_task(db, task_id)
-    return service.task_detail(db, task) | {"audience": service.stored_audience(db, task.id)}
+    return service.task_detail(db, task, include_unavailable_reward=True) | {"audience": service.stored_audience(db, task.id)}
 
 
 @router.post("/manage", status_code=201)
@@ -242,7 +249,8 @@ def archive_task(task_id: PathId, data: ArchiveInput, db: Db, actor: Manager):
 
 @router.get("/mine")
 def own_tasks(db: Db, actor: Viewer, before: Cursor = None, limit: PageLimit = None):
-    return page(service.owned_task_rows(db, actor, before=before, limit=limit + 1 if limit is not None else None), limit)
+    rows = service.owned_task_rows(db, actor, before=before, limit=limit + 1 if limit is not None else None)
+    return task_page(db, rows, limit)
 
 
 @router.get("/mine/{task_id}")
@@ -343,6 +351,7 @@ def review_queue(db: Db, actor: Viewer, before: Annotated[int | None, Query(ge=1
             for (attempt, task), detail in zip(rows[:50], details, strict=True)
         ],
         "next": rows[49][0].id if len(rows) > 50 else None,
+        "currency_icons": service.reward_icons(db, details),
     }
 
 

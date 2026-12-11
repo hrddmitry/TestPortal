@@ -30,7 +30,7 @@ export type Order = {
   id: number;
   product_title: string;
   quantity: number;
-  currency_name: string;
+  currency_name: string | null;
   unit_price: string;
   total: string;
   status: OrderStatus;

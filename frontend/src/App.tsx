@@ -228,14 +228,16 @@ export default function App() {
     );
   }
 
-  const canOpenSettings = profile.permissions.includes("permissions.manage");
+  const canAssignPermissions = profile.permissions.includes("permissions.manage");
   const canManageUsers = profile.permissions.includes("users.manage");
   const hasWallet = modules.wallet === true;
-  const canManageWallet = hasWallet && (canOpenSettings || profile.permissions.includes("colleagues.wallet_manage"));
+  const canManageWallet = hasWallet && profile.permissions.includes("colleagues.wallet_manage");
   const ownWallet = wallet?.userId === profile.id ? wallet.contents : null;
-  const canManageAccess = modules.access === true && profile.permissions.includes("access.manage");
-  const canViewGroups = profile.section_access.groups > 0;
-  const canManageGroups = profile.permissions.includes("groups.manage");
+  const canManageAccess = modules.access === true && profile.permissions.includes("settings.directory_manage");
+  const canViewGroups = profile.permissions.includes("settings.groups_view");
+  const canManageGroups = profile.permissions.includes("settings.groups_manage");
+  const canManageCurrencies = hasWallet && profile.permissions.includes("settings.currencies_manage");
+  const canOpenSettings = canAssignPermissions || canManageAccess || canViewGroups || canManageCurrencies;
   const hasTasks = modules.tasks === true;
   const canManageTasks = profile.permissions.includes("tasks.manage");
   const canReviewTasks = canManageTasks || profile.permissions.includes("tasks.review");
@@ -278,10 +280,11 @@ export default function App() {
     if (page === "settings" && canOpenSettings && profile) {
       return (
         <SettingsPage
+          canAssignPermissions={canAssignPermissions}
           canManageAccess={canManageAccess}
           canViewGroups={canViewGroups}
           canManageGroups={canManageGroups}
-          hasWallet={hasWallet}
+          canManageCurrencies={canManageCurrencies}
           onWalletChanged={walletChanged}
           onProfileChanged={refreshProfile}
         />

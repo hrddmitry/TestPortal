@@ -21,9 +21,10 @@ export default function Checkout({ product, pending, userId, onClose, onPurchase
   const [revision, setRevision] = useState(0);
   const [selectedImage, setSelectedImage] = useState(product.images[0]?.id);
   const balance = useApiResource<{ amount: string }>(
-    uncertain ? null : `${STORE_PATH}/balance/${product.currency_id}`, revision,
+    uncertain ? null : `${STORE_PATH}/balance/${product.currency_id}`, revision, true,
   );
-  const affordable = balance.data !== undefined && BigInt(balance.data.amount) >= BigInt(product.price);
+  const currentBalance = !uncertain && !balance.error ? balance.data : undefined;
+  const affordable = currentBalance !== undefined && BigInt(currentBalance.amount) >= BigInt(product.price);
 
   return <StoreDialog title={product.title} onClose={onClose} busy={saving} wide>
     <div className="store-checkout-layout">
@@ -64,7 +65,7 @@ export default function Checkout({ product, pending, userId, onClose, onPurchase
           setSaving(false);
         }
       }}>
-        <strong className="store-price">{formatAmount(product.price)} {product.currency_name}</strong>
+        {currentBalance && <strong className="store-price">{formatAmount(product.price)} {product.currency_name}</strong>}
         {product.description && <p className="store-text">{product.description}</p>}
         {product.extra_description && <p className="store-text">{product.extra_description}</p>}
         <label className="field">Комментарий к заказу <span className="store-secondary">Необязательно</span>
@@ -77,8 +78,8 @@ export default function Checkout({ product, pending, userId, onClose, onPurchase
         </button>
         {uncertain && <p role="status">Повторите запрос, чтобы проверить результат покупки.</p>}
         {balance.loading && <p role="status">Проверяем баланс…</p>}
-        {balance.data && !affordable && !uncertain && <p className="error" role="alert">
-          Недостаточно средств. Доступно {formatAmount(balance.data.amount)} {product.currency_name}.
+        {currentBalance && !affordable && <p className="error" role="alert">
+          Недостаточно средств. Доступно {formatAmount(currentBalance.amount)} {product.currency_name}.
         </p>}
         {balance.error && <div className="error" role="alert">{balance.error}{" "}
           <button type="button" onClick={() => setRevision((value) => value + 1)}>Обновить баланс</button>

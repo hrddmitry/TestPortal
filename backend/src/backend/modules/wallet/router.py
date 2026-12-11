@@ -8,7 +8,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from backend.core.database import get_db
-from backend.modules.auth.membership import lock_access_changes
+from backend.modules.auth.membership import lock_access_changes, lock_and_check_permission
 from backend.modules.auth.permissions import require_permission
 from backend.modules.permissions.section_access import resolve_access
 from backend.modules.users.public_api import get_colleague, get_colleague_ids
@@ -20,7 +20,7 @@ from backend.modules.wallet.schemas import Adjustment, CurrencyInput, CurrencyRe
 router = APIRouter(prefix="/api/wallet", tags=["wallet"])
 Db = Annotated[Session, Depends(get_db)]
 CurrentUser = Annotated[User, Depends(require_permission())]
-Admin = Annotated[User, Depends(require_permission("permissions.manage"))]
+CatalogManager = Annotated[User, Depends(require_permission("settings.currencies_manage"))]
 
 
 class WalletRead(BaseModel):
@@ -41,7 +41,7 @@ class HistoryRead(BaseModel):
 
 def require_colleague_wallet(db: Session, actor: User) -> set[str]:
     codes = resolve_access(db, actor).codes if actor.is_active and actor.deleted_at is None else set()
-    if "colleagues.view" not in codes or not codes.intersection({"permissions.manage", "colleagues.wallet_manage"}):
+    if not {"colleagues.view", "colleagues.wallet_manage"} <= codes:
         raise HTTPException(403, "Нет доступа к кошелькам коллег.")
     return codes
 
@@ -67,17 +67,21 @@ def own_wallet(db: Db, actor: CurrentUser) -> WalletRead:
 def colleagues_wallets(db: Db, actor: CurrentUser) -> ColleaguesWalletRead:
     codes = require_colleague_wallet(db, actor)
     ids = get_colleague_ids(db, include_inactive="users.manage" in codes)
+    currencies = list_currencies(db, Currency.archived_at.is_(None))
     balances: dict[int, dict[int, str]] = {}
     for user_id, currency_id, amount in db.execute(
         select(Balance.user_id, Balance.currency_id, Balance.amount)
-        .where(Balance.user_id.in_(ids), Balance.amount > 0)
+        .join(Currency, Currency.id == Balance.currency_id)
+        .where(Balance.user_id.in_(ids), Balance.amount > 0, Currency.archived_at.is_(None))
     ):
         balances.setdefault(user_id, {})[currency_id] = str(amount)
-    return ColleaguesWalletRead(currencies=list_currencies(db), balances=balances)
+    return ColleaguesWalletRead(currencies=currencies, balances=balances)
 
 
 def history(db: Session, user_id: int, currency_id: int | None, before: int | None) -> HistoryRead:
-    query = select(Transaction).where(Transaction.user_id == user_id)
+    query = select(Transaction).join(Currency, Currency.id == Transaction.currency_id).where(
+        Transaction.user_id == user_id, Currency.archived_at.is_(None),
+    )
     if currency_id is not None:
         query = query.where(Transaction.currency_id == currency_id)
     if before is not None:
@@ -89,9 +93,8 @@ def history(db: Session, user_id: int, currency_id: int | None, before: int | No
     )))
     currency_ids = select(Transaction.currency_id).where(Transaction.user_id == user_id)
     return HistoryRead(
-        currencies=list_currencies(db, or_(
-            Currency.published & Currency.archived_at.is_(None), Currency.id.in_(currency_ids),
-        )),
+        currencies=list_currencies(db, Currency.archived_at.is_(None),
+                                   or_(Currency.published, Currency.id.in_(currency_ids))),
         items=[TransactionRead.from_record(item, reversed=item.id in reversed_ids) for item in page],
         next_before=str(page[-1].id) if len(records) > 50 else None,
     )
@@ -116,13 +119,13 @@ def colleague_history(
 
 
 @router.get("/currencies", response_model=list[CurrencyRead])
-def catalog(db: Db, actor: Admin) -> list[CurrencyRead]:
+def catalog(db: Db, actor: CatalogManager) -> list[CurrencyRead]:
     return list_currencies(db)
 
 
 @router.post("/currencies", response_model=CurrencyRead, status_code=201)
-def create_currency(db: Db, actor: Admin, form: CurrencyInput) -> CurrencyRead:
-    lock_catalog_access(db, actor)
+def create_currency(db: Db, actor: CatalogManager, form: CurrencyInput) -> CurrencyRead:
+    lock_and_check_permission(db, actor, "settings.currencies_manage")
     currency = Currency(code=uuid4().hex, **form.values())
     db.add(currency)
     db.flush()
@@ -132,8 +135,8 @@ def create_currency(db: Db, actor: Admin, form: CurrencyInput) -> CurrencyRead:
 
 
 @router.put("/currencies/{currency_id}", response_model=CurrencyRead)
-def edit_currency(db: Db, actor: Admin, currency_id: int, form: CurrencyInput) -> CurrencyRead:
-    lock_catalog_access(db, actor)
+def edit_currency(db: Db, actor: CatalogManager, currency_id: int, form: CurrencyInput) -> CurrencyRead:
+    lock_and_check_permission(db, actor, "settings.currencies_manage")
     currency = db.get(Currency, currency_id, with_for_update=True)
     if currency is None:
         raise HTTPException(404, "Валюта не найдена.")
@@ -147,8 +150,8 @@ def edit_currency(db: Db, actor: Admin, currency_id: int, form: CurrencyInput) -
 
 
 @router.put("/currencies/{currency_id}/archive", response_model=CurrencyRead)
-def archive_currency(db: Db, actor: Admin, currency_id: int, archived: bool) -> CurrencyRead:
-    lock_catalog_access(db, actor)
+def archive_currency(db: Db, actor: CatalogManager, currency_id: int, archived: bool) -> CurrencyRead:
+    lock_and_check_permission(db, actor, "settings.currencies_manage")
     currency = db.get(Currency, currency_id, with_for_update=True)
     if currency is None:
         raise HTTPException(404, "Валюта не найдена.")
@@ -160,13 +163,6 @@ def archive_currency(db: Db, actor: Admin, currency_id: int, archived: bool) -> 
     response = CurrencyRead.from_record(currency)
     db.commit()
     return response
-
-
-def lock_catalog_access(db: Session, actor: User) -> None:
-    lock_access_changes(db)
-    db.refresh(actor)
-    if not actor.is_active or actor.deleted_at is not None or "permissions.manage" not in resolve_access(db, actor).codes:
-        raise HTTPException(403, "Нет доступа к настройкам валют.")
 
 
 @router.post("/colleagues/{user_id}/transactions", response_model=TransactionRead)

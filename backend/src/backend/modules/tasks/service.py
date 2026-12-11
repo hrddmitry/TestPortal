@@ -12,7 +12,7 @@ from backend.modules.tasks.models import (
 )
 from backend.modules.tasks.schemas import TaskInput, TemplateRead
 from backend.modules.users.public_api import User, list_colleague_labels
-from backend.modules.wallet.public_api import available_currencies, currency_labels
+from backend.modules.wallet.public_api import available_currencies, currency_icons, currency_labels
 
 ATTACHMENT_RETENTION = timedelta(days=60)
 
@@ -93,7 +93,7 @@ def file_metadata(file: TaskFile, now: datetime) -> dict:
     }
 
 
-def serialize_tasks(db: Session, tasks: list[TaskTemplate]) -> list[dict]:
+def serialize_tasks(db: Session, tasks: list[TaskTemplate], *, include_unavailable_reward: bool = False) -> list[dict]:
     if not tasks:
         return []
     covers = dict(db.execute(
@@ -108,19 +108,27 @@ def serialize_tasks(db: Session, tasks: list[TaskTemplate]) -> list[dict]:
             "repeatable": task.repeatable, "cooldown_value": task.cooldown_value, "cooldown_unit": task.cooldown_unit,
             "reward": {
                 "currency_id": task.currency_id, "name": names.get(task.currency_id), "amount": str(task.reward_amount),
-            } if task.currency_id is not None else None,
+            } if task.currency_id is not None and (include_unavailable_reward or task.currency_id in names) else None,
             "cover_id": covers.get(task.id), "expired": is_expired(task, now),
         }
         for task in tasks
     ]
 
 
-def task_detail(db: Session, task: TaskTemplate) -> dict:
+def reward_icons(db: Session, items: list[dict]) -> dict[int, str]:
+    return currency_icons(db, {item["reward"]["currency_id"] for item in items if item["reward"]})
+
+
+def task_detail(db: Session, task: TaskTemplate, *, include_unavailable_reward: bool = False) -> dict:
     materials = db.scalars(
         select(TaskFile).where(TaskFile.task_id == task.id, TaskFile.kind == "material").order_by(TaskFile.id),
     )
     now = now_utc()
-    return serialize_tasks(db, [task])[0] | {"materials": [file_metadata(file, now) for file in materials]}
+    item, = serialize_tasks(db, [task], include_unavailable_reward=include_unavailable_reward)
+    return item | {
+        "materials": [file_metadata(file, now) for file in materials],
+        "currency_icons": reward_icons(db, [item]),
+    }
 
 
 def save_task(

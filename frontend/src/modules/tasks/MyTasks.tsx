@@ -162,7 +162,8 @@ export default function MyTasks() {
     <LoadState loading={list.loading} error={list.error} onRetry={refresh} />
     {list.data?.items.length === 0 && <p className="muted">Доступных заданий пока нет.</p>}
     {list.data && <div className="task-grid">{list.data.items.map((task) => (
-      <TaskCard task={task} key={task.id} onOpen={() => setSelected(task.id)} aside={<TaskStatusLabel status={task.mine.status} />} />
+      <TaskCard task={task} key={task.id} currencyIcons={list.data?.currency_icons}
+        onOpen={() => setSelected(task.id)} aside={<TaskStatusLabel status={task.mine.status} />} />
     ))}</div>}
     <TaskPagination pager={pager} next={list.data?.next ?? null} />
   </section>;
