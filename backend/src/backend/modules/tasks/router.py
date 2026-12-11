@@ -258,10 +258,9 @@ def own_task_detail(task_id: PathId, db: Db, actor: Viewer, history_limit: PageL
     task = service.get_task(db, task_id)
     eligible = require_own_task(db, actor, task)
     now = service.now_utc()
-    state = service.own_state(
-        task, service.latest_attempt(db, task.id, actor.id), service.last_approval(db, task.id, actor.id), now, eligible,
-    )
-    return service.task_detail(db, task) | {
+    latest = service.latest_attempt(db, task.id, actor.id)
+    state = service.own_state(task, latest, service.last_approval(db, task.id, actor.id), now, eligible)
+    return service.task_detail(db, task, attempt=latest if state["attempt_id"] is not None else None) | {
         "mine": state, "history": service.attempt_history(db, task, actor.id, limit=history_limit),
     }
 
@@ -341,7 +340,7 @@ def review_queue(db: Db, actor: Viewer, before: Annotated[int | None, Query(ge=1
     user_ids = {attempt.user_id for attempt, _ in rows}
     user_ids.update(task.responsible_id for _, task in rows if task.responsible_id is not None)
     users = list_colleague_labels(db, active_only=False, user_ids=user_ids)
-    details = service.serialize_tasks(db, [task for _, task in rows[:50]])
+    details = service.serialize_tasks(db, [task for _, task in rows[:50]], attempts=[attempt for attempt, _ in rows[:50]])
     return {
         "items": [
             {
@@ -365,7 +364,7 @@ def review_detail(task_id: PathId, attempt_id: PathId, db: Db, actor: Viewer):
         user_ids.add(task.responsible_id)
     users = list_colleague_labels(db, active_only=False, user_ids=user_ids)
     return {
-        "task": service.task_detail(db, task), "attempt": service.serialize_attempt(attempt, service.now_utc()),
+        "task": service.task_detail(db, task, attempt=attempt), "attempt": service.serialize_attempt(attempt, service.now_utc()),
         "participant": users.get(attempt.user_id), "responsible": users.get(task.responsible_id),
         "can_decide": attempt.status == "in_review",
     }

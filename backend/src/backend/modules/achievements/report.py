@@ -9,7 +9,7 @@ from openpyxl.utils import get_column_letter
 from sqlalchemy import select
 from sqlalchemy.orm import Session, aliased
 
-from backend.core.search import matches_text
+from backend.core.search import search_words
 from backend.core.xlsx import EXCEL_ROWS, data_cell
 from backend.modules.access.public_api import Department, Position
 from backend.modules.achievements.models import Achievement, Grant
@@ -54,8 +54,7 @@ def grant_rows(db: Session, start: date, end: date, zone: ZoneInfo, search: str)
     )
     if end < date.max:
         query = query.where(Grant.created_at < datetime.combine(end + timedelta(days=1), time.min, tzinfo=zone))
-    if search := search.strip():
-        query = query.where(matches_text(Achievement.title, search))
+    query = search_words(query, Achievement.title, search)
     return db.execute(query.order_by(Grant.created_at, Grant.id).execution_options(yield_per=1000))
 
 

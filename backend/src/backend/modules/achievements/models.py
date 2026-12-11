@@ -98,6 +98,13 @@ class ManualBatch(Base):
     skipped: Mapped[int] = mapped_column(server_default=text("0"))
 
 
+class CalendarWork(Base):
+    __tablename__ = "achievement_calendar_work"
+
+    due: Mapped[date] = mapped_column(primary_key=True)
+    rule: Mapped[str] = mapped_column(String(24), primary_key=True)
+
+
 class RuleEvent(Base):
     __tablename__ = "achievement_rule_events"
     __table_args__ = (

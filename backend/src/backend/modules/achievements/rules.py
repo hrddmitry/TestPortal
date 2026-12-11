@@ -9,12 +9,13 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
-from backend.modules.achievements.models import Achievement, RuleEvent
+from backend.modules.achievements.models import Achievement, CalendarWork, RuleEvent
 from backend.modules.achievements.public_api import AchievementConflict, RewardUnavailable, issue
 from backend.modules.users.public_api import User
 
 logger = logging.getLogger(__name__)
 CALENDAR_RULES = ("birthday", "hired_month", "hired_year")
+CALENDAR_BATCH = 500
 PORTAL_TIME_ZONE = ZoneInfo("Europe/Astrakhan")
 
 
@@ -53,27 +54,37 @@ def _date_rule_condition(rule: str, due: date):
 def enqueue_calendar(db: Session, today: date, *, seconds: float = 4) -> int:
     total = 0
     deadline = monotonic() + seconds
-    # Захватываем недавние даты, если ежедневный запуск был пропущен.
-    for offset in range(7):
-        due = today - timedelta(days=offset)
-        for rule in CALENDAR_RULES:
-            if monotonic() >= deadline:
-                return total
-            event_key = str(due.year) if rule == "birthday" else "milestone"
-            previous = select(RuleEvent.id).where(
-                RuleEvent.achievement_id == Achievement.id, RuleEvent.user_id == User.id,
-                RuleEvent.rule == rule, RuleEvent.event_key == event_key,
-            ).correlate(Achievement, User)
-            targets = select(Achievement.id, User.id, literal(rule), literal(event_key)).select_from(
-                Achievement,
-            ).join(User, _date_rule_condition(rule, due)).where(
-                Achievement.rule == rule, Achievement.archived_at.is_(None), Achievement.rule_since <= due,
-                User.is_active, User.deleted_at.is_(None), ~previous.exists(),
-            ).order_by(Achievement.id, User.id).limit(500)
-            total += db.execute(insert(RuleEvent).from_select(
-                ["achievement_id", "user_id", "rule", "event_key"], targets,
-            ).on_conflict_do_nothing(constraint="uq_achievement_rule_event")).rowcount
+    # Повторно проверяем недавние даты, сохраняя также незавершённые более старые.
+    db.execute(insert(CalendarWork).values([
+        {"due": today - timedelta(days=offset), "rule": rule}
+        for offset in reversed(range(7)) for rule in CALENDAR_RULES
+    ]).on_conflict_do_nothing())
+    db.commit()
+    while monotonic() < deadline:
+        work = db.scalar(select(CalendarWork).order_by(CalendarWork.due, CalendarWork.rule)
+                         .limit(1).with_for_update(skip_locked=True))
+        if work is None:
             db.commit()
+            break
+        due, rule = work.due, work.rule
+        event_key = str(due.year) if rule == "birthday" else "milestone"
+        previous = select(RuleEvent.id).where(
+            RuleEvent.achievement_id == Achievement.id, RuleEvent.user_id == User.id,
+            RuleEvent.rule == rule, RuleEvent.event_key == event_key,
+        ).correlate(Achievement, User)
+        targets = select(Achievement.id, User.id, literal(rule), literal(event_key)).select_from(
+            Achievement,
+        ).join(User, _date_rule_condition(rule, due)).where(
+            Achievement.rule == rule, Achievement.archived_at.is_(None), Achievement.rule_since <= due,
+            User.is_active, User.deleted_at.is_(None), ~previous.exists(),
+        ).order_by(Achievement.id, User.id).limit(CALENDAR_BATCH)
+        added = db.scalars(insert(RuleEvent).from_select(
+            ["achievement_id", "user_id", "rule", "event_key"], targets,
+        ).on_conflict_do_nothing(constraint="uq_achievement_rule_event").returning(RuleEvent.id)).all()
+        total += len(added)
+        if len(added) < CALENDAR_BATCH and not db.scalar(select(targets.exists())):
+            db.delete(work)
+        db.commit()
     return total
 
 

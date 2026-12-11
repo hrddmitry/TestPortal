@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from backend.config import settings
 from backend.core.database import get_db
-from backend.core.search import matches_text
+from backend.core.search import search_words
 from backend.core.xlsx import report_timezone, xlsx_download
 from backend.modules.achievements import rules, service
 from backend.modules.achievements.models import Achievement, Grant, ManualBatch
@@ -88,12 +88,6 @@ def get_definition(db: Session, achievement_id: Id, *, lock: bool = False) -> Ac
     return definition
 
 
-def search_query(statement, column, q: str):
-    for term in q.split():
-        statement = statement.where(matches_text(column, term))
-    return statement
-
-
 def page_query(statement, column, before: int | None):
     if before is not None:
         statement = statement.where(column < before)
@@ -122,7 +116,7 @@ def catalog(db: Db, actor: Viewer, q: Search = "", before: Cursor = None, unearn
     ).where(visible)
     if unearned:
         statement = statement.where(progress.c.count.is_(None))
-    rows = db.execute(page_query(search_query(statement, Achievement.title, q), Achievement.id, before)).all()
+    rows = db.execute(page_query(search_words(statement, Achievement.title, q), Achievement.id, before)).all()
     total, earned = db.execute(select(func.count(Achievement.id), func.count(progress.c.achievement_id)).outerjoin(
         progress, progress.c.achievement_id == Achievement.id,
     ).where(visible)).one()
@@ -214,14 +208,14 @@ def definitions(db: Db, actor: Manager, q: Search = "", before: Cursor = None, a
     statement = select(Achievement).where(
         Achievement.archived_at.is_not(None) if archived else Achievement.archived_at.is_(None),
     )
-    rows = db.scalars(page_query(search_query(statement, Achievement.title, q), Achievement.id, before)).all()
+    rows = db.scalars(page_query(search_words(statement, Achievement.title, q), Achievement.id, before)).all()
     return page(rows, lambda row: row.id, service.read_definition)
 
 
 @router.get("/manage/statistics")
 def statistics(db: Db, actor: Manager, q: Search = "", before: Cursor = None):
     statement = select(Achievement).where(Achievement.archived_at.is_(None))
-    rows = db.scalars(page_query(search_query(statement, Achievement.title, q), Achievement.id, before)).all()
+    rows = db.scalars(page_query(search_words(statement, Achievement.title, q), Achievement.id, before)).all()
     summaries = {
         key: (grants, holders) for key, grants, holders in db.execute(select(
             Grant.achievement_id, func.count(), func.count(distinct(Grant.user_id)),

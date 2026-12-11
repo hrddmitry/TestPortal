@@ -41,7 +41,6 @@ jobs:
           python-version: "3.14"
       - run: uv sync --locked --no-editable
       - run: uv run --no-sync lint-imports
-      - run: uv run --no-sync python -m unittest discover -s tests -v
       - name: Миграции PostgreSQL
         run: |
           uv run --no-sync alembic upgrade head
@@ -49,6 +48,9 @@ jobs:
           uv run --no-sync alembic downgrade -1
           uv run --no-sync alembic upgrade head
           uv run --no-sync alembic check
+      - run: uv run --no-sync python -m unittest discover -s tests -v
+        env:
+          TEST_MAINTENANCE_DATABASE_URL: postgresql+psycopg://testportal:testportal@127.0.0.1:5432/testportal
 
   frontend:
     runs-on: ubuntu-latest

@@ -93,13 +93,17 @@ def file_metadata(file: TaskFile, now: datetime) -> dict:
     }
 
 
-def serialize_tasks(db: Session, tasks: list[TaskTemplate], *, include_unavailable_reward: bool = False) -> list[dict]:
+def serialize_tasks(db: Session, tasks: list[TaskTemplate], *, attempts: list[Attempt | None] | None = None,
+                    include_unavailable_reward: bool = False) -> list[dict]:
     if not tasks:
         return []
     covers = dict(db.execute(
         select(TaskFile.task_id, TaskFile.id).where(TaskFile.kind == "cover", TaskFile.task_id.in_([task.id for task in tasks])),
     ).all())
-    names = currency_labels(db, {task.currency_id for task in tasks if task.currency_id is not None})
+    rewards = tasks if attempts is None else [
+        attempt if attempt is not None else task for task, attempt in zip(tasks, attempts, strict=True)
+    ]
+    names = currency_labels(db, {reward.currency_id for reward in rewards if reward.currency_id is not None})
     now = now_utc()
     return [
         TemplateRead.model_validate(task).model_dump() | {
@@ -107,11 +111,11 @@ def serialize_tasks(db: Session, tasks: list[TaskTemplate], *, include_unavailab
             "created_at": task.created_at, "responsible_id": task.responsible_id, "all_users": task.all_users,
             "repeatable": task.repeatable, "cooldown_value": task.cooldown_value, "cooldown_unit": task.cooldown_unit,
             "reward": {
-                "currency_id": task.currency_id, "name": names.get(task.currency_id), "amount": str(task.reward_amount),
-            } if task.currency_id is not None and (include_unavailable_reward or task.currency_id in names) else None,
+                "currency_id": reward.currency_id, "name": names.get(reward.currency_id), "amount": str(reward.reward_amount),
+            } if reward.currency_id is not None and (include_unavailable_reward or reward.currency_id in names) else None,
             "cover_id": covers.get(task.id), "expired": is_expired(task, now),
         }
-        for task in tasks
+        for task, reward in zip(tasks, rewards, strict=True)
     ]
 
 
@@ -119,12 +123,13 @@ def reward_icons(db: Session, items: list[dict]) -> dict[int, str]:
     return currency_icons(db, {item["reward"]["currency_id"] for item in items if item["reward"]})
 
 
-def task_detail(db: Session, task: TaskTemplate, *, include_unavailable_reward: bool = False) -> dict:
+def task_detail(db: Session, task: TaskTemplate, *, attempt: Attempt | None = None,
+                include_unavailable_reward: bool = False) -> dict:
     materials = db.scalars(
         select(TaskFile).where(TaskFile.task_id == task.id, TaskFile.kind == "material").order_by(TaskFile.id),
     )
     now = now_utc()
-    item, = serialize_tasks(db, [task], include_unavailable_reward=include_unavailable_reward)
+    item, = serialize_tasks(db, [task], attempts=[attempt], include_unavailable_reward=include_unavailable_reward)
     return item | {
         "materials": [file_metadata(file, now) for file in materials],
         "currency_icons": reward_icons(db, [item]),
@@ -206,12 +211,13 @@ def transition(db: Session, attempt: Attempt, next_status: str, now: datetime, a
     return add_event(db, attempt, kind, now, actor_id, comment)
 
 
-def expire_attempts(db: Session, task: TaskTemplate, now: datetime, *, user_id: int | None = None) -> int:
+def expire_attempts(db: Session, task: TaskTemplate, now: datetime, *, limit: int | None = None) -> int:
     if not is_expired(task, now):
         return 0
     query = update(Attempt).where(Attempt.task_id == task.id, Attempt.status.in_(EXPIRING_STATUSES))
-    if user_id is not None:
-        query = query.where(Attempt.user_id == user_id)
+    if limit is not None:
+        page = select(Attempt.id).where(Attempt.task_id == task.id, Attempt.status.in_(EXPIRING_STATUSES))
+        query = query.where(Attempt.id.in_(page.order_by(Attempt.id).limit(limit)))
     expired = db.execute(query.values(
         status="expired", changed_at=func.greatest(task.deadline, Attempt.changed_at),
     ).returning(Attempt.id, Attempt.changed_at)).all()
@@ -228,8 +234,9 @@ def cleanup_batch(db: Session, limit: int = 100) -> dict[str, int]:
         TaskTemplate.deadline <= now, select(1).where(
             Attempt.task_id == TaskTemplate.id, Attempt.status.in_(EXPIRING_STATUSES),
         ).exists(),
-    ).order_by(TaskTemplate.id).limit(limit).with_for_update(skip_locked=True)
-    expired = sum(expire_attempts(db, task, now) for task in db.scalars(due))
+    ).order_by(TaskTemplate.id).limit(1).with_for_update(skip_locked=True)
+    task = db.scalar(due)
+    expired = expire_attempts(db, task, now, limit=limit) if task is not None else 0
     files = select(TaskFile.id).where(
         TaskFile.expires_at <= now, TaskFile.content.is_not(None),
     ).order_by(TaskFile.id).limit(limit).with_for_update(skip_locked=True)
@@ -352,7 +359,9 @@ def owned_task_rows(
     approvals = dict(db.execute(select(Attempt.task_id, func.max(Attempt.approved_at)).where(
         Attempt.task_id.in_(ids), Attempt.user_id == actor.id, Attempt.approved_at.is_not(None),
     ).group_by(Attempt.task_id)).all())
-    return [
-        row | {"mine": own_state(task, latest.get(task.id), approvals.get(task.id), now, task.id in eligible_ids)}
-        for row, task in zip(serialize_tasks(db, tasks), tasks, strict=True)
-    ]
+    states = [own_state(task, latest.get(task.id), approvals.get(task.id), now, task.id in eligible_ids)
+              for task in tasks]
+    attempts = [latest[task.id] if state["attempt_id"] is not None else None
+                for task, state in zip(tasks, states, strict=True)]
+    rows = serialize_tasks(db, tasks, attempts=attempts)
+    return [row | {"mine": state} for row, state in zip(rows, states, strict=True)]

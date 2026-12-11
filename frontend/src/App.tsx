@@ -11,6 +11,7 @@ import {
   setUnauthorizedHandler,
 } from "./api";
 import { MENU, SETTINGS_ITEM } from "./menu";
+import { useApiResource } from "./components/useApiResource";
 import type { MenuItem } from "./menu";
 import type { LoginResponse, Profile } from "./types";
 import kingstoreLogo from "./assets/kingstore-logo.png";
@@ -42,7 +43,9 @@ export default function App() {
   const [logoutError, setLogoutError] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [modules, setModules] = useState<{ access?: boolean; wallet?: boolean; tasks?: boolean; store?: boolean; achievements?: boolean }>({});
+  const [moduleRevision, setModuleRevision] = useState(0);
+  const moduleList = useApiResource<Record<string, boolean>>("/api/modules", moduleRevision);
+  const modules = moduleList.data ?? {};
   const [wallet, setWallet] = useState<{ userId: number; contents: Wallet } | null>(null);
   const [walletRevision, setWalletRevision] = useState(0);
   const [achievementPoll, setAchievementPoll] = useState(0);
@@ -64,12 +67,15 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const controller = new AbortController();
-    apiRequest<typeof modules>("/api/modules", {
-      signal: controller.signal,
-    }).then(setModules).catch(() => {});
-    return () => controller.abort();
-  }, []);
+    if (!moduleList.error) return;
+    const retry = () => setModuleRevision((value) => value + 1);
+    const timer = window.setTimeout(retry, 5000);
+    window.addEventListener("online", retry);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("online", retry);
+    };
+  }, [moduleList.error]);
 
   useEffect(() => {
     if (!modules.wallet || userId === undefined) return;
@@ -358,7 +364,13 @@ export default function App() {
             </div>
           </div>
         </header>
-        <main>{renderPage()}</main>
+        <main>
+          {moduleList.error && <p className="error" role="alert">
+            Не удалось загрузить список разделов.{" "}
+            <button type="button" onClick={() => setModuleRevision((value) => value + 1)}>Повторить</button>
+          </p>}
+          {renderPage()}
+        </main>
       </div>
       {hasAchievements && <AchievementNotifications key={profile.id} revision={achievementPoll}
         onReceived={(rewarded) => {

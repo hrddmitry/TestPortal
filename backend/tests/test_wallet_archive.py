@@ -7,7 +7,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from backend.modules.store.router import order_views
-from backend.modules.tasks.models import TaskFile, TaskTemplate
+from backend.modules.tasks.models import Attempt, TaskFile, TaskTemplate
 from backend.modules.tasks.service import reward_icons, serialize_tasks
 from backend.modules.wallet import router as wallet
 from backend.modules.wallet.models import Balance, Currency, Transaction
@@ -108,3 +108,9 @@ class WalletArchiveTests(unittest.TestCase):
         self.db.flush()
         items = [{"reward": {"currency_id": currency_id}} for currency_id in (1, 1, 2)]
         self.assertEqual(reward_icons(self.db, items), {1: "bGl2ZQ=="})
+
+    def test_same_task_shows_each_attempts_reward_in_review(self):
+        task = TaskTemplate(id=1, title="Task", description="", version=1, currency_id=1, reward_amount=50)
+        attempts = [Attempt(currency_id=1, reward_amount=100), Attempt(), None]
+        items = serialize_tasks(self.db, [task] * 3, attempts=attempts)
+        self.assertEqual([item["reward"] and item["reward"]["amount"] for item in items], ["100", None, "50"])
